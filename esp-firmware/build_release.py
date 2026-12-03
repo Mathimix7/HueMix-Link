@@ -50,6 +50,8 @@ def get_output_name(env_name, firmware_version, lightstrip_model):
         return f"huemixlink-{platform_str}-lightstrip-{lightstrip_model}-v{firmware_version}.bin"
     elif "door" in env_name:
         return f"huemixlink-{platform_str}-door_sensor-v{firmware_version}.bin"
+    elif "d12" in env_name:
+        return f"huemixlink-{platform_str}-d12_dice-v{firmware_version}.bin"
     elif "motion" in env_name:
         return f"huemixlink-{platform_str}-motion_sensor-v{firmware_version}.bin"
     elif "node" in env_name or "remote" in env_name:

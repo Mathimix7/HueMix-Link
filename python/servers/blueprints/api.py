@@ -787,6 +787,11 @@ def _get_security_v2_readiness() -> dict:
         if mac:
             _record_device(sensor.get("name") or f"Door {mac[-8:]}", mac, "door_sensor")
 
+    for dice in device_manager.get_all_d12_devices():
+        mac = dice.get("mac_address")
+        if mac:
+            _record_device(dice.get("name") or f"D12 {mac[-8:]}", mac, "d12_dice")
+
     try:
         from services.plugin_manager import plugin_manager
         for pd in plugin_manager.collect_plugin_ota_devices():
@@ -827,6 +832,9 @@ def _build_active_device_name_map() -> dict:
     for sensor in device_manager.get_all_door_sensors():
         if sensor.get("mac_address"):
             names[sensor["mac_address"].upper()] = sensor.get("name") or f"Door {sensor['mac_address'][-8:]}"
+    for dice in device_manager.get_all_d12_devices():
+        if dice.get("mac_address"):
+            names[dice["mac_address"].upper()] = dice.get("name") or f"D12 {dice['mac_address'][-8:]}"
     try:
         from services.plugin_manager import plugin_manager
         for pd in plugin_manager.collect_plugin_ota_devices():
@@ -980,7 +988,7 @@ def start_pairing():
                     "error": "Types must be an array"
                 }), 400
             
-            valid_types = ['gateway', 'button', 'light', 'motion', 'door', 'plugin']
+            valid_types = ['gateway', 'button', 'light', 'motion', 'door', 'd12', 'plugin']
             for t in device_types:
                 if t not in valid_types:
                     return jsonify({
@@ -1092,7 +1100,8 @@ def get_pairing_devices():
             3: 'Light',
             4: 'Remote',
             5: 'Motion Sensor',
-            6: 'Door Sensor'
+            6: 'Door Sensor',
+            7: 'D12 Dice'
         }
         
         for device in paired_devices:

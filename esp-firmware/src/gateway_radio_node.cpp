@@ -182,6 +182,7 @@ static bool shouldAckInboundPacket(uint8_t packetType) {
   return packetType == PKT_BTN_EVENT ||
          packetType == PKT_MOTION_EVENT ||
          packetType == PKT_DOOR_EVENT ||
+         packetType == PKT_D12_EVENT ||
          (packetType >= PLUGIN_EVENT_PACKET_MIN && packetType <= PLUGIN_EVENT_PACKET_MAX);
 }
 

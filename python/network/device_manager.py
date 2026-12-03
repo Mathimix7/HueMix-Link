@@ -9,9 +9,9 @@ from datetime import datetime
 from services.data_manager import data_manager
 from services.battery import calculate_battery_percent
 from constants import (
-    FILE_BUTTONS, FILE_GATEWAYS, FILE_LIGHTSTRIPS, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS,
+    FILE_BUTTONS, FILE_GATEWAYS, FILE_LIGHTSTRIPS, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS, FILE_D12_DEVICES,
     DEV_REMOTE, DEV_BUTTON,
-    ACT_DOOR_OPENED, ACT_DOOR_CLOSED
+    ACT_DOOR_OPENED, ACT_DOOR_CLOSED, ACT_D12_FACE_UP
 )
 import uuid
 
@@ -674,6 +674,179 @@ class DeviceManager:
 
         data_manager.update_json(FILE_DOOR_SENSORS, update_func)
         return self.get_door_sensor_by_mac(mac_address)
+
+    # ===== D12 Dice Management =====
+
+    def get_d12_by_mac(self, mac_address: str) -> Optional[Dict]:
+        """Get D12 dice by MAC address.
+
+        Args:
+            mac_address: D12 MAC address (with colons)
+
+        Returns:
+            D12 dict or None if not found
+        """
+        devices = data_manager.read_json(FILE_D12_DEVICES, default=[])
+        for device in devices:
+            if device.get('mac_address', '').upper() == mac_address.upper():
+                return device
+        return None
+
+    def get_all_d12_devices(self) -> List[Dict]:
+        """Get all registered D12 dice.
+
+        Returns:
+            List of D12 dicts
+        """
+        return data_manager.read_json(FILE_D12_DEVICES, default=[])
+
+    def update_d12_device(self, device_mac: str, updates: Dict) -> bool:
+        """Apply a dict of updates to a D12 device entry.
+
+        Args:
+            device_mac: D12 MAC address
+            updates: Key/value pairs to set on the device entry
+
+        Returns:
+            True if the device was found and updated
+        """
+        found = False
+
+        def update_func(devices):
+            nonlocal found
+            for device in devices:
+                if device.get('mac_address', '').upper() == device_mac.upper():
+                    device.update(updates)
+                    found = True
+                    break
+            return devices
+
+        data_manager.update_json(FILE_D12_DEVICES, update_func)
+        return found
+
+    def update_d12_tracking(self, device_mac: str, gateway_radio_mac: Optional[str], rssi: Optional[int],
+                            battery_mv: Optional[int] = None, version: Optional[str] = None,
+                            platform: Optional[str] = None, battery_type: Optional[str] = None,
+                            action: Optional[int] = None, face: Optional[int] = None,
+                            confidence: Optional[int] = None):
+        """Update D12 dice tracking and state information.
+
+        Args:
+            device_mac: D12 MAC address
+            gateway_radio_mac: Gateway that received the signal (optional)
+            rssi: Signal strength (optional)
+            battery_mv: Battery voltage in millivolts (optional)
+            version: Firmware version (optional)
+            platform: Platform type 'esp32' or 'esp8266' (optional)
+            battery_type: Battery chemistry ('li_ion' or 'cr123a') (optional)
+            action: Action code (ACT_D12_FACE_UP/ACT_SYNC)
+            face: Detected face number 1-12 (optional)
+            confidence: Detection confidence 0-255 (optional)
+        """
+        def update_func(devices):
+            now_iso = datetime.now().isoformat()
+
+            for device in devices:
+                if device.get('mac_address', '').upper() == device_mac.upper():
+                    device['last_seen'] = now_iso
+
+                    if gateway_radio_mac:
+                        device['last_seen_gateway'] = gateway_radio_mac.upper()
+
+                    if rssi is not None:
+                        device['rssi'] = rssi
+
+                    # Update battery chemistry if provided
+                    if battery_type:
+                        device['battery_type'] = battery_type
+
+                    # Update battery if provided
+                    if battery_mv is not None:
+                        active_battery_type = battery_type or device.get('battery_type', 'li_ion')
+                        device['battery_mv'] = battery_mv
+                        device['battery_percent'] = calculate_battery_percent(battery_mv, active_battery_type)
+                        device['battery_last_updated'] = now_iso
+
+                    # Update version if provided
+                    if version:
+                        device['version'] = version
+
+                    # Update platform if provided
+                    if platform:
+                        device['platform'] = platform
+
+                    # Track the latest face event
+                    if action is not None:
+                        device['last_action'] = action
+                        device['last_action_at'] = now_iso
+
+                    if face is not None and face >= 1:
+                        device['last_face'] = face
+                        device['last_face_at'] = now_iso
+                        device['last_roll'] = now_iso
+
+                    if confidence is not None:
+                        device['last_confidence'] = confidence
+
+                    break
+
+            return devices
+
+        data_manager.update_json(FILE_D12_DEVICES, update_func)
+
+    def add_d12_device(self, mac_address: str, name: str) -> Optional[Dict]:
+        """Add new D12 dice to registry.
+
+        Args:
+            mac_address: D12 MAC address
+            name: Display name
+
+        Returns:
+            Created D12 dict
+        """
+        def update_func(devices):
+            # Check if already exists
+            for device in devices:
+                if device.get('mac_address', '').upper() == mac_address.upper():
+                    return devices  # Already exists
+
+            # Create new entry
+            new_device = {
+                'id': uuid.uuid4().hex,
+                'name': name,
+                'mac_address': mac_address.upper(),
+                'configured': False,
+                'config': {
+                    'room_id': None,
+                    'room_name': '',
+                    'enabled': True,
+                    'mirror_mode': False,   # faces 7-12 replicate faces 6-1
+                    'retrigger_ms': 2000,   # same-face re-trigger threshold (0 = report every roll)
+                    'face_actions': {str(face): None for face in range(1, 13)},
+                    'time_slots': [],
+                },
+                'last_face': None,
+                'last_face_at': None,
+                'last_roll': None,
+                'last_confidence': None,
+                'last_action': None,
+                'last_action_at': None,
+                'last_seen_gateway': None,
+                'rssi': None,
+                'last_seen': None,
+                'version': '0.0.0',
+                'platform': None,
+                'battery_type': 'li_ion',
+                'battery_mv': None,
+                'battery_percent': None,
+                'battery_last_updated': None,
+            }
+            devices.append(new_device)
+
+            return devices
+
+        data_manager.update_json(FILE_D12_DEVICES, update_func)
+        return self.get_d12_by_mac(mac_address)
 
 # Global singleton instance
 device_manager = DeviceManager()

@@ -14,7 +14,7 @@ import json
 from werkzeug.utils import secure_filename
 from services.ota_manager import ota_manager
 from network.device_manager import device_manager
-from constants import DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, GITHUB_OWNER, GITHUB_REPO
+from constants import DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12, GITHUB_OWNER, GITHUB_REPO
 from network.network_server import network_server
 from network.security_store import security_store, build_esp32_nvs_pin_image
 from services.config_manager import config_manager
@@ -48,7 +48,8 @@ DEVICE_TYPE_NAMES = {
     DEV_LIGHT: 'lightstrip',
     DEV_REMOTE: 'remote',
     DEV_MOTION: 'motion_sensor',
-    DEV_DOOR: 'door_sensor'
+    DEV_DOOR: 'door_sensor',
+    DEV_D12: 'd12_dice'
 }
 
 # Base device type configurations (single source of truth)
@@ -92,6 +93,11 @@ BASE_DEVICE_CONFIGS = {
         'device_code': DEV_DOOR,
         'label': 'Door Sensor ESP32',
         'group': 'Door Sensors'
+    },
+    'd12_dice_esp32': {
+        'device_code': DEV_D12,
+        'label': 'D12 Dice ESP32',
+        'group': 'D12 Dice'
     }
 }
 
@@ -463,8 +469,8 @@ def collect_available_firmwares() -> tuple[dict, dict | None]:
                             }
                         continue
                     
-                    # Match firmware files (including motion_sensor and door_sensor)
-                    match = re.match(r'huemixlink-(esp32|esp8266)-(net|radio|button|lightstrip|remote|motion_sensor|door_sensor)(?:-([0-9]+))?-v([\d\.]+)\.bin', name)
+                    # Match firmware files (including motion_sensor, door_sensor, and d12_dice)
+                    match = re.match(r'huemixlink-(esp32|esp8266)-(net|radio|button|lightstrip|remote|motion_sensor|door_sensor|d12_dice)(?:-([0-9]+))?-v([\d\.]+)\.bin', name)
                     if match:
                         platform, fw_type, model, version = match.groups()
                         if fw_type == "lightstrip":
@@ -1048,7 +1054,14 @@ def start_ota(device_mac):
             if sensor:
                 device = sensor
                 device_type = DEV_DOOR
-        
+
+        # Check D12 dice
+        if not device:
+            dice = device_manager.get_d12_by_mac(device_mac)
+            if dice:
+                device = dice
+                device_type = DEV_D12
+
         # Check plugin devices
         last_gateway_mac = None
         if not device:
@@ -1336,7 +1349,19 @@ def get_devices_with_versions():
                 'version': sensor.get('version', '0.0.0'),
                 'platform': sensor.get('platform', 'esp32')
             })
-        
+
+        # Get all D12 dice
+        d12_devices = device_manager.get_all_d12_devices()
+        for dice in d12_devices:
+            devices.append({
+                'mac_address': dice.get('mac_address'),
+                'name': dice.get('name', f"D12 Dice {dice.get('mac_address', '')[-8:]}"),
+                'type': 'd12_dice',
+                'device_type': DEV_D12,
+                'version': dice.get('version', '0.0.0'),
+                'platform': dice.get('platform', 'esp32')
+            })
+
         # Collect plugin devices from loaded plugins
         plugin_devices = plugin_manager.collect_plugin_ota_devices()
         for pd in plugin_devices:

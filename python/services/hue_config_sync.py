@@ -3,7 +3,7 @@
 import logging
 from typing import Dict, Optional, Tuple
 
-from constants import FILE_BUTTONS, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS
+from constants import FILE_BUTTONS, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS, FILE_D12_DEVICES
 from services import data_manager
 from services.hue_service import hue_service
 
@@ -43,7 +43,7 @@ def _resolve_group_id(
         target_type = 'room'
 
     target_id = config.get('target_id') or config.get('room_id')
-    target_name = config.get('room_name')
+    target_name = config.get('target_name') or config.get('room_name')
 
     if target_type == 'zone':
         if target_id and target_id in valid_zone_ids:
@@ -109,6 +109,7 @@ def sync_device_configs_with_hue(hue_controller=None) -> Dict[str, int]:
         "buttons_updated": 0,
         "motions_updated": 0,
         "doors_updated": 0,
+        "d12_updated": 0,
         "remapped_rooms": 0,
         "removed_scene_refs": 0,
         "disabled_configs": 0,
@@ -374,6 +375,91 @@ def sync_device_configs_with_hue(hue_controller=None) -> Dict[str, int]:
 
     if doors_changed:
         data_manager.write_json(FILE_DOOR_SENSORS, doors)
+
+    d12_devices = data_manager.read_json(FILE_D12_DEVICES, default=[])
+    d12_changed = False
+
+    for dice in d12_devices:
+        config = dice.get("config")
+        if not isinstance(config, dict):
+            continue
+
+        face_actions = config.get("face_actions")
+        if not isinstance(face_actions, dict):
+            continue
+
+        dice_changed = False
+
+        for face_key, entry in list(face_actions.items()):
+            if not isinstance(entry, dict):
+                continue
+
+            action_type = entry.get("action_type")
+            if not action_type or action_type == "nothing":
+                continue
+
+            resolved_id, resolved_type = _resolve_group_id(
+                entry,
+                valid_room_ids,
+                room_name_to_id,
+                valid_zone_ids,
+                zone_name_to_id,
+            )
+
+            if not resolved_id:
+                if entry.get("scene_id"):
+                    stats["removed_scene_refs"] += 1
+                face_actions[face_key] = {"action_type": "nothing"}
+                dice_changed = True
+                continue
+
+            if resolved_id != entry.get("target_id"):
+                entry["target_id"] = resolved_id
+                stats["remapped_rooms"] += 1
+                dice_changed = True
+
+            if resolved_type != entry.get("target_type"):
+                entry["target_type"] = resolved_type
+                dice_changed = True
+
+            expected_group_name = group_id_to_name.get(resolved_id, "")
+            if expected_group_name and entry.get("target_name") != expected_group_name:
+                entry["target_name"] = expected_group_name
+                dice_changed = True
+
+            if action_type == "scene":
+                scene_id = entry.get("scene_id")
+                scene_invalid = (
+                    not scene_id
+                    or scene_id not in valid_scene_ids
+                    or scene_to_group.get(scene_id) not in (None, (resolved_id, resolved_type))
+                )
+                if scene_invalid:
+                    if scene_id:
+                        stats["removed_scene_refs"] += 1
+                    face_actions[face_key] = {"action_type": "nothing"}
+                    dice_changed = True
+                else:
+                    expected_scene_name = scene_id_to_name.get(scene_id, "")
+                    if expected_scene_name and entry.get("scene_name") != expected_scene_name:
+                        entry["scene_name"] = expected_scene_name
+                        dice_changed = True
+
+        has_any_action = any(
+            isinstance(e, dict) and e.get("action_type") not in (None, "", "nothing")
+            for e in face_actions.values()
+        )
+        if not has_any_action and dice.get("configured"):
+            dice["configured"] = False
+            stats["disabled_configs"] += 1
+            dice_changed = True
+
+        if dice_changed:
+            stats["d12_updated"] += 1
+            d12_changed = True
+
+    if d12_changed:
+        data_manager.write_json(FILE_D12_DEVICES, d12_devices)
 
     if any(stats.values()):
         logger.info("Hue config sync completed: %s", stats)

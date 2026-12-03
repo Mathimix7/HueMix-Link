@@ -7,10 +7,12 @@ from services.data_manager import data_manager
 from services.hue_state_manager import hue_state_manager
 from constants import (
     DEV_BUTTON,
+    DEV_D12,
     DEV_DOOR,
     DEV_MOTION,
     DEV_REMOTE,
     FILE_BUTTONS,
+    FILE_D12_DEVICES,
     FILE_DOOR_SENSORS,
     FILE_GATEWAYS,
     FILE_LIGHTSTRIPS,
@@ -397,6 +399,44 @@ def get_topology():
                     'is_active': True,
                 })
 
+        # --- D12 dice ----------------------------------------------------------
+        d12_devices = data_manager.read_json(FILE_D12_DEVICES, default=[])
+        for dice in d12_devices:
+            dice_mac = dice.get('mac_address')
+            if not dice_mac:
+                continue
+            dice_mac = dice_mac.upper()
+            rssi = _normalize_rssi(dice.get('rssi'))
+            last_gateway = (dice.get('last_seen_gateway') or '').upper() or None
+            nodes.append({
+                'id': dice_mac,
+                'device_id': dice.get('id'),
+                'type': 'd12',
+                'label': dice.get('name', f"D12 {dice_mac[-8:]}"),
+                'mac': dice_mac,
+                'gateway': last_gateway if last_gateway in gateway_macs else None,
+                'rssi': rssi,
+                'signal': _signal_strength(rssi),
+                'configured': dice.get('configured', False),
+                'room_name': None,  # D12 actions target rooms per face, not a device-level room
+                'battery_percent': dice.get('battery_percent'),
+                'battery_mv': dice.get('battery_mv'),
+                'battery_last_updated': dice.get('battery_last_updated'),
+                'version': dice.get('version'),
+                'platform': dice.get('platform'),
+                'last_face': dice.get('last_face'),
+                'last_seen': _device_last_seen(dice.get('last_seen')),
+            })
+            if last_gateway in gateway_macs:
+                edges.append({
+                    'from': dice_mac,
+                    'to': last_gateway,
+                    'type': 'signal',
+                    'rssi': rssi,
+                    'signal': _signal_strength(rssi),
+                    'is_active': True,
+                })
+
         # --- Summary ----------------------------------------------------------------
         gateway_nodes = [n for n in nodes if n['type'] == 'gateway']
         device_nodes = [n for n in nodes if n['type'] != 'gateway']
@@ -410,7 +450,7 @@ def get_topology():
             },
             'devices': {},
         }
-        for node_type in ('light', 'button', 'remote', 'motion', 'door'):
+        for node_type in ('light', 'button', 'remote', 'motion', 'door', 'd12'):
             summary['devices'][node_type] = sum(1 for n in device_nodes if n['type'] == node_type)
 
         return jsonify({
@@ -466,6 +506,10 @@ def get_gateway_details(mac):
         door_list = [d for d in door if d.get('last_seen_gateway', '').upper() == mac.upper()]
         door_count = len(door_list)
 
+        d12_devices = data_manager.read_json(FILE_D12_DEVICES, default=[])
+        d12_list = [d for d in d12_devices if d.get('last_seen_gateway', '').upper() == mac.upper()]
+        d12_count = len(d12_list)
+
         ping_target = _get_gateway_ping_target(gateway)
         uptime = network_server.send_ping(ping_target, timeout=2.0) if ping_target else None
         online = uptime is not None
@@ -484,7 +528,8 @@ def get_gateway_details(mac):
                 'buttons_count': buttons_count,
                 'motion_count': motion_count,
                 'door_count': door_count,
-                'total_devices': lights_count + buttons_count + motion_count + door_count,
+                'd12_count': d12_count,
+                'total_devices': lights_count + buttons_count + motion_count + door_count + d12_count,
                 'online': online,
                 'status': 'online' if online else 'offline',
                 'uptime': uptime,
@@ -584,6 +629,25 @@ def get_device_route_history(mac):
                 'version': door_sensor.get('version'),
                 'platform': door_sensor.get('platform'),
                 'last_seen': door_sensor.get('last_seen'),
+            })
+
+        # Check D12 dice
+        dice = data_manager.read_json(FILE_D12_DEVICES, default=[])
+        d12_device = next((x for x in dice if x.get('mac_address', '').upper() == target), None)
+        if d12_device:
+            return jsonify({
+                'success': True,
+                'device_type': 'd12',
+                'device_id': d12_device.get('id'),
+                'device_name': d12_device.get('name'),
+                'device_mac': d12_device.get('mac_address'),
+                'current_gateway': d12_device.get('last_seen_gateway'),
+                'rssi': _normalize_rssi(d12_device.get('rssi')),
+                'battery_percent': d12_device.get('battery_percent'),
+                'battery_mv': d12_device.get('battery_mv'),
+                'version': d12_device.get('version'),
+                'platform': d12_device.get('platform'),
+                'last_seen': d12_device.get('last_seen'),
             })
 
         # Not found

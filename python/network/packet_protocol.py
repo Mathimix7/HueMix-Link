@@ -13,9 +13,10 @@ from constants import (
     PKT_PAIR_CONFIRM, PKT_LIGHT_RAW, PKT_SYS_CMD, PKT_GW_LIST_UPD,
     PKT_PAIR_ACK, PKT_KEY_DISTRIB,
     PKT_HELLO, PKT_BTN_EVENT, PKT_DELIVERY_RPT, PKT_MOTION_EVENT,
+    PKT_D12_EVENT,
     PKT_PING_DEVICE, PKT_PING,
     PKT_OTA_NOTIFY, PKT_OTA_READY, PKT_OTA_CHUNK, PKT_OTA_CHUNK_ACK, PKT_OTA_COMPLETE, PKT_OTA_ABORT, PKT_OTA_CHECKPOINT_REQ,
-    DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_PLUGIN_MARKER,
+    DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12, DEV_PLUGIN_MARKER,
     FNV_OFFSET_BASIS, FNV_PRIME, FNV_MASK, OTA_CHUNK_DATA_SIZE,
     PACKET_TOTAL_SIZE, PROTO_VERSION_V1, PROTO_VERSION_V2,
     V2_HEADER_SIZE, V2_AAD_SIZE, V2_TAG_SIZE, V2_OVERHEAD,
@@ -694,6 +695,14 @@ class PacketDecoder:
             result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
             result['battery_type'] = 'cr123a' if (platform_byte & 0x80) == 0x80 else 'li_ion'
 
+        elif dev_type == DEV_D12 and len(payload) >= 6:
+            # D12 dice: type(1) + RSSI(1) + version(3) + platform_flags(1)
+            major, minor, patch, platform_byte = struct.unpack("<BBBB", payload[2:6])
+            result['version'] = f"{major}.{minor}.{patch}"
+            result['rssi'] = MACFormatter.parse_rssi(payload[1])
+            result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
+            result['battery_type'] = 'cr123a' if (platform_byte & 0x80) == 0x80 else 'li_ion'
+
         elif dev_type == DEV_LIGHT and len(payload) >= 9:
             # Light: type(1) + RSSI(1) + RGBW(1) + LED_COUNT(2) + version(3) + platform(1) + model_id(2)
             result['rssi'] = MACFormatter.parse_rssi(payload[1])
@@ -912,7 +921,65 @@ class PacketDecoder:
                 result['is_cr123a'] = (platform_byte & 0x80) == 0x80
 
         return result
-    
+
+    def parse_d12_event(self, payload: bytes) -> Optional[dict]:
+        """Parse D12 dice event payload.
+
+        Args:
+            payload: Raw payload bytes
+
+        Returns:
+            Dictionary with event info:
+            {
+                'action': ACT_D12_FACE_UP/ACT_SYNC,
+                'battery_mv': Battery voltage in millivolts (uint16),
+                'face': Physical die face 1-12 (0 = unknown),
+                'confidence': Dot-product match quality scaled to 0-255,
+                'version_major': Firmware major version,
+                'version_minor': Firmware minor version,
+                'version_patch': Firmware patch version,
+                'platform': 'esp32' or 'esp8266'
+            }
+        """
+        if len(payload) < 5:
+            return None
+
+        # Payload_D12 structure (9 bytes):
+        # action(1) + battery_mv(2) + face(1) + confidence(1) + version_major(1) + version_minor(1) + version_patch(1) + platform(1)
+        action = struct.unpack("<B", payload[0:1])[0]
+        battery_mv = struct.unpack("<H", payload[1:3])[0]  # uint16 little-endian
+        face = struct.unpack("<B", payload[3:4])[0]
+        confidence = struct.unpack("<B", payload[4:5])[0]
+
+        result = {
+            'action': action,
+            'battery_mv': battery_mv,
+            'face': face,
+            'confidence': confidence
+        }
+
+        # Parse version fields - only include if all version bytes are present AND not all zeros
+        if len(payload) >= 8:
+            version_major = struct.unpack("<B", payload[5:6])[0]
+            version_minor = struct.unpack("<B", payload[6:7])[0]
+            version_patch = struct.unpack("<B", payload[7:8])[0]
+
+            # Only set version if it's not 0.0.0 (indicates valid firmware version)
+            if version_major > 0 or version_minor > 0 or version_patch > 0:
+                result['version_major'] = version_major
+                result['version_minor'] = version_minor
+                result['version_patch'] = version_patch
+                result['version'] = f"{version_major}.{version_minor}.{version_patch}"
+
+            # Parse platform+flags (bit0: platform, bit7: CR123A battery type)
+            if len(payload) >= 9:
+                platform_byte = struct.unpack("<B", payload[8:9])[0]
+                result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
+                result['battery_type'] = 'cr123a' if (platform_byte & 0x80) == 0x80 else 'li_ion'
+                result['is_cr123a'] = (platform_byte & 0x80) == 0x80
+
+        return result
+
     def parse_delivery_report(self, payload: bytes) -> Optional[dict]:
         """Parse delivery report payload.
         

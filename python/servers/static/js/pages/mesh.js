@@ -12,11 +12,12 @@ const TYPE_META = {
     remote:     { label: 'Remote',     icon: 'fa-gamepad',       color: '#8b5cf6', badge: 'bg-violet-100 text-violet-700', bar: 'bg-violet-500' },
     motion:     { label: 'Motion',     icon: 'fa-person-walking',color: '#3b82f6', badge: 'bg-blue-100 text-blue-700',   bar: 'bg-blue-500' },
     door:       { label: 'Door',       icon: 'fa-door-open',     color: '#10b981', badge: 'bg-emerald-100 text-emerald-700', bar: 'bg-emerald-500' },
+    d12:        { label: 'D12 Dice',   icon: 'fa-dice-d20',      color: '#6366f1', badge: 'bg-indigo-100 text-indigo-700', bar: 'bg-indigo-500' },
 };
 
 // Deep-sleep devices only report during pairing/press events, so signal
 // strength and online/offline status only make sense for lights & gateways.
-const DEEP_SLEEP_TYPES = new Set(['button', 'remote', 'motion', 'door']);
+const DEEP_SLEEP_TYPES = new Set(['button', 'remote', 'motion', 'door', 'd12']);
 
 const SIGNAL_COLORS = { strong: '#10b981', weak: '#f59e0b', poor: '#ef4444', none: '#d1d5db' };
 
@@ -27,6 +28,7 @@ const MANAGE_LINKS = {
     remote: '/buttons',
     motion: '/motion-sensors',
     door: '/door-sensors',
+    d12: '/d12',
 };
 
 const RENAME_ENDPOINTS = {
@@ -36,6 +38,7 @@ const RENAME_ENDPOINTS = {
     remote:     { method: 'POST',   url: (id) => `/buttons/api/devices/${id}/rename` },
     motion:     { method: 'POST',   url: (id) => `/motion-sensors/api/devices/${id}/rename` },
     door:       { method: 'POST',   url: (id) => `/door-sensors/api/devices/${id}/rename` },
+    d12:        { method: 'POST',   url: (id) => `/d12/api/devices/${id}/rename` },
 };
 
 window.addEventListener('DOMContentLoaded', function() {
@@ -184,7 +187,7 @@ function renderStats() {
     const cards = [
         { icon: 'fa-server', color: 'text-cyan-600', bg: 'bg-cyan-100', label: 'Gateways', value: `${gw.online || 0}/${gw.total || 0}`, sub: `${gw.online || 0} online` },
         { icon: 'fa-lightbulb', color: 'text-amber-600', bg: 'bg-amber-100', label: 'Lights', value: dev.light || 0, sub: `${dev.light || 0} on mesh` },
-        { icon: 'fa-circle', color: 'text-orange-600', bg: 'bg-orange-100', label: 'Controls', value: (dev.button || 0) + (dev.remote || 0), sub: `${dev.button || 0} buttons · ${dev.remote || 0} remotes` },
+        { icon: 'fa-circle', color: 'text-orange-600', bg: 'bg-orange-100', label: 'Controls', value: (dev.button || 0) + (dev.remote || 0) + (dev.d12 || 0), sub: `${dev.button || 0} buttons · ${dev.remote || 0} remotes · ${dev.d12 || 0} dice` },
         { icon: 'fa-person-walking', color: 'text-blue-600', bg: 'bg-blue-100', label: 'Sensors', value: (dev.motion || 0) + (dev.door || 0), sub: `${dev.motion || 0} motion · ${dev.door || 0} door` },
     ];
 
@@ -469,7 +472,7 @@ function createGatewayCard(gateway, devices) {
     const isOnline = gateway.online === true;
     const counts = {};
     devices.forEach(d => { counts[d.type] = (counts[d.type] || 0) + 1; });
-    const sections = ['light', 'button', 'remote', 'motion', 'door']
+    const sections = ['light', 'button', 'remote', 'motion', 'door', 'd12']
         .filter(t => counts[t])
         .map(t => `
             <div>
@@ -649,6 +652,7 @@ function openDrawer(node) {
         if (node.type === 'remote' && node.button_count) rows.push(detailRow('Buttons', `${node.button_count}`, 'fa-circle'));
         if (node.type === 'door') rows.push(detailRow('State', node.state || 'Unknown', node.state === 'open' ? 'fa-door-open text-green-500' : 'fa-door-closed'));
         if (node.type === 'motion' && node.light_level !== undefined && node.light_level !== null) rows.push(detailRow('Light level', `${node.light_level}`, 'fa-sun'));
+        if (node.type === 'd12' && node.last_face) rows.push(detailRow('Last roll', `Face ${node.last_face}`, 'fa-dice-d20'));
         if (node.battery_percent !== null && node.battery_percent !== undefined) {
             rows.push(detailRow('Battery', `${node.battery_percent}%${node.battery_mv ? ` (${node.battery_mv} mV)` : ''}`, batteryIconClass(node.battery_percent)));
         }

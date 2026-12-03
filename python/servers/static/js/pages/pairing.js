@@ -178,7 +178,8 @@ async function updatePairingStatus() {
                 'light': 'Lightstrips Only',
                 'motion': 'Motion Sensors Only',
                 'door': 'Door Sensors Only',
-                'plugin': 'Plugin Devices Only'
+                'plugin': 'Plugin Devices Only',
+                'd12': 'D12 Dice Only'
             };
             const types = data.allowed_types || ['all'];
             const typeLabel = types.length === 1 ? (typeNames[types[0]] || types[0]) : 'All Devices';
@@ -311,7 +312,8 @@ async function loadPairedDevices() {
                     3: '💡', // Light
                     4: '🎛️',  // Remote
                     5: '📡',  // Motion Sensor
-                    6: '🚪'  // Door Sensor
+                    6: '🚪',  // Door Sensor
+                    7: '🎲'   // D12 Dice
                 };
                 // Use icon from API response if available (plugin devices), otherwise use type mapping
                 const icon = device.icon || typeIcons[device.type] || '❓';
@@ -353,7 +355,8 @@ async function loadPairedDevices() {
                     3: '/lightstrips', // Light
                     4: '/buttons',   // Remote
                     5: '/motion-sensors', // Motion Sensor
-                    6: '/door-sensors' // Door Sensor
+                    6: '/door-sensors', // Door Sensor
+                    7: '/d12' // D12 Dice
                 };
                 let configUrl = configUrls[device.type] || '#';
                 
@@ -495,6 +498,10 @@ async function confirmRename() {
             endpoint = `/door-sensors/api/devices/${renameDeviceId}/rename`;
             method = 'POST';
             body = { name: newName };
+        } else if (renameDeviceType === '7') { // D12 Dice
+            endpoint = `/d12/api/devices/${renameDeviceId}/rename`;
+            method = 'POST';
+            body = { name: newName };
         } else {
             showToast('Error', `Unsupported device type: ${renameDeviceType}`, 'error');
             return;
@@ -575,6 +582,8 @@ async function confirmDelete() {
             endpoint = `/motion-sensors/api/devices/${deleteDeviceId}`;
         } else if (deleteDeviceType === '6') { // Door Sensor
             endpoint = `/door-sensors/api/devices/${deleteDeviceId}`;
+        } else if (deleteDeviceType === '7') { // D12 Dice
+            endpoint = `/d12/api/devices/${deleteDeviceId}`;
         } else {
             showToast('Error', `Unsupported device type: ${deleteDeviceType}`, 'error');
             closeDeleteModal();

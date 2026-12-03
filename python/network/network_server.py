@@ -21,17 +21,17 @@ from services.ota_manager import ota_manager, OTAState
 from services.hue_service import hue_service
 from constants import (
     DEFAULT_UDP_IP, DEFAULT_UDP_PORT, DEFAULT_GATEWAY_PORT,
-    PKT_HELLO, PKT_BTN_EVENT, PKT_DELIVERY_RPT, PKT_GW_LIST_UPD, PKT_PING, PKT_PING_DEVICE, PKT_MOTION_EVENT, PKT_DOOR_EVENT,
+    PKT_HELLO, PKT_BTN_EVENT, PKT_DELIVERY_RPT, PKT_GW_LIST_UPD, PKT_PING, PKT_PING_DEVICE, PKT_MOTION_EVENT, PKT_DOOR_EVENT, PKT_D12_EVENT,
     PKT_SYS_CMD,
     PKT_OTA_NOTIFY, PKT_OTA_READY, PKT_OTA_CHUNK, PKT_OTA_COMPLETE, PKT_OTA_ABORT, PKT_OTA_CHUNK_ACK, PKT_OTA_CHECKPOINT_REQ,
-    DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_PLUGIN_MARKER,
+    DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12, DEV_PLUGIN_MARKER,
     MAX_GATEWAY_ATTEMPTS, GATEWAY_DELIVERY_TIMEOUT_SECONDS,
     TIMEOUT_SOCKET, OTA_READY_TIMEOUT, OTA_CHUNK_DATA_SIZE,
     OTA_CHUNK_ACK_TIMEOUT, OTA_CHUNK_MAX_RETRIES, OTA_CHECKPOINT_INTERVAL,
     OTA_POST_UPDATE_TIMEOUT, OTA_MIN_BATTERY_PERCENT,
     RSSI_AUTO_PAIR_THRESHOLD, MAX_GATEWAYS_PER_PACKET,
-    FILE_GATEWAYS, FILE_LIGHTSTRIPS, FILE_MOTION_SENSORS,
-    CMD_SET_MOTION_COOLDOWN, CMD_SET_MOTION_SLEEP, CMD_NIGHT_MODE_ON, CMD_NIGHT_MODE_OFF, CMD_NETNODE_WIFI_STATUS,
+    FILE_GATEWAYS, FILE_LIGHTSTRIPS, FILE_MOTION_SENSORS, FILE_D12_DEVICES,
+    CMD_SET_MOTION_COOLDOWN, CMD_SET_MOTION_SLEEP, CMD_NIGHT_MODE_ON, CMD_NIGHT_MODE_OFF, CMD_NETNODE_WIFI_STATUS, CMD_SET_D12_RETRIGGER,
     CMD_UPGRADE_TO_V2, CMD_SET_PIN, CMD_SET_PIN_ACK, PIN_ACK_OK, PIN_ACK_ALREADY_SET,
     CRYPTO_MODE_V1, CRYPTO_MODE_V2, CRYPTO_MODE_V2_UNVERIFIED, PACKET_TOTAL_SIZE,
     V2_UDP_BUFFER_SIZE, V2_OVERHEAD, V2_MIN_FRAME_SIZE, V2_MAX_FRAME_ESP8266, V2_MAX_FRAME_ESP32, PROTO_VERSION_V2, PKT_PAIR_ACK,
@@ -140,6 +140,7 @@ class NetworkServer:
         self._button_event_handler = None
         self._motion_event_handler = None
         self._door_event_handler = None
+        self._d12_event_handler = None
         self._pairing_handler = None
         self._plugin_manager = None
         
@@ -296,6 +297,14 @@ class NetworkServer:
             handler: Callable(sensor_mac, action, light_level, battery_mv)
         """
         self._door_event_handler = handler
+
+    def set_d12_event_handler(self, handler):
+        """Set callback for D12 dice events.
+
+        Args:
+            handler: Callable(device_mac, action, face, battery_mv, confidence)
+        """
+        self._d12_event_handler = handler
     
     def set_pairing_handler(self, handler):
         """Set callback for pairing requests.
@@ -1257,6 +1266,7 @@ class NetworkServer:
             or device_manager.get_light_by_mac(mac)
             or device_manager.get_motion_sensor_by_mac(mac)
             or device_manager.get_door_sensor_by_mac(mac)
+            or device_manager.get_d12_by_mac(mac)
         ):
             return True
 
@@ -1321,6 +1331,19 @@ class NetworkServer:
                     version=parsed.get('version'), platform=parsed.get('platform')
                 )
             pairing_manager.record_device_paired(src_mac, DEV_DOOR, name, 'long_range')
+        elif pkt_type == PKT_D12_EVENT:
+            if not pairing_manager.is_pairing_allowed(src_mac, DEV_D12, 0):
+                return False
+            parsed = self.decoder.parse_d12_event(payload) or {}
+            name = f"D12 Dice {src_mac[-8:]}"
+            device_manager.add_d12_device(src_mac, name)
+            if gateway_radio_mac:
+                device_manager.update_d12_tracking(
+                    src_mac, gateway_radio_mac, 0,
+                    version=parsed.get('version'), platform=parsed.get('platform'),
+                    battery_type=parsed.get('battery_type', 'li_ion')
+                )
+            pairing_manager.record_device_paired(src_mac, DEV_D12, name, 'long_range')
         else:
             return False
 
@@ -1475,7 +1498,10 @@ class NetworkServer:
 
         elif pkt_type == PKT_DOOR_EVENT:
             self._handle_door_event(src_mac, payload, sender_ip)
-        
+
+        elif pkt_type == PKT_D12_EVENT:
+            self._handle_d12_event(src_mac, payload, sender_ip)
+
         elif pkt_type == PKT_DELIVERY_RPT:
             self._handle_delivery_report(payload, sender_ip)
         
@@ -1558,6 +1584,9 @@ class NetworkServer:
 
         elif dev_type == DEV_DOOR:
             self._handle_door_hello(src_mac, hello_data, sender_ip, is_paired)
+
+        elif dev_type == DEV_D12:
+            self._handle_d12_hello(src_mac, hello_data, sender_ip, is_paired)
     
     def _handle_gateway_hello(self, wifi_mac: str, hello_data: Dict, sender_ip: str, is_paired: bool):
         """Handle HELLO from gateway.
@@ -2256,6 +2285,99 @@ class NetworkServer:
             )
 
             logger.debug(f"Door sensor {sensor_mac} online (RSSI: {rssi} dBm)")
+
+    def _handle_d12_hello(self, device_mac: str, hello_data: Dict, sender_ip: str, is_paired: bool):
+        """Handle HELLO from D12 dice.
+
+        Args:
+            device_mac: D12 MAC
+            hello_data: Parsed HELLO data
+            sender_ip: Gateway IP that forwarded
+            is_paired: Whether device is paired
+        """
+        rssi = hello_data.get('rssi', 0)
+        battery_type = hello_data.get('battery_type', 'li_ion')
+
+        # Check if this device has a pending OTA validation
+        session = ota_manager.get_session(device_mac)
+        if session and session.state == OTAState.VALIDATING:
+            expected_version = f"{session.version[0]}.{session.version[1]}.{session.version[2]}"
+            current_version = hello_data.get('version', '0.0.0')
+
+            if current_version == expected_version:
+                logger.info(f"✅ OTA validation SUCCESS: {device_mac} now running {current_version}")
+                ota_manager.update_session_state(device_mac, OTAState.COMPLETE, "Firmware validated successfully")
+            else:
+                error_msg = f"Version mismatch: expected {expected_version}, got {current_version}"
+                logger.error(f"❌ OTA validation FAILED: {device_mac} - {error_msg}")
+                ota_manager.update_session_state(device_mac, OTAState.FAILED, error_msg)
+
+        # Find gateway radio MAC by sender IP
+        gateway_radio_mac = None
+        with self._gateway_lock:
+            for radio_mac, info in self._gateway_table.items():
+                if info['ip_address'] == sender_ip:
+                    gateway_radio_mac = radio_mac
+                    break
+
+        if not is_paired:
+            # UNPAIRED - Check pairing mode
+            pairing_mode_active = pairing_manager.is_pairing_allowed(device_mac, DEV_D12, rssi)
+            rssi_auto_pair = self._can_secure_short_range_auto_pair(device_mac, hello_data, rssi)
+
+            if rssi_auto_pair or pairing_mode_active:
+                if self._try_start_v2_pairing(device_mac, DEV_D12, hello_data, sender_ip):
+                    return
+                # AUTO-PAIR or PAIRING MODE
+                logger.info(f"🎲 D12 {device_mac} RSSI: {rssi} dBm → Pairing...")
+                self._send_pair_confirm(device_mac, sender_ip)
+
+                # Auto-register D12 (or mark config pending if factory-reset & re-paired)
+                device = device_manager.get_d12_by_mac(device_mac)
+                if not device:
+                    device_manager.add_d12_device(device_mac, f"D12 Dice {device_mac[-8:]}")
+                else:
+                    device_manager.update_d12_device(device_mac, {'pending_retrigger_update': True})
+
+                # Update with version, platform, and RSSI from this HELLO packet
+                device_manager.update_d12_tracking(
+                    device_mac,
+                    gateway_radio_mac,
+                    rssi,
+                    version=hello_data.get('version'),
+                    platform=hello_data.get('platform'),
+                    battery_type=battery_type
+                )
+
+                if pairing_mode_active:
+                    logger.info(f"🎲 Paired D12 via pairing mode: {device_mac}")
+                    pairing_manager.record_device_paired(device_mac, DEV_D12, f"D12 Dice {device_mac[-8:]}", 'long_range')
+                else:
+                    logger.info(f"🎲 Auto-paired D12 (RSSI: {rssi} dBm): {device_mac}")
+                    pairing_manager.record_device_paired(device_mac, DEV_D12, f"D12 Dice {device_mac[-8:]}", 'short_range')
+            else:
+                logger.warning(f"D12 {device_mac} RSSI too weak for auto-pairing: {rssi} dBm (use pairing mode to pair anyway)")
+        else:
+            # Paired D12 - ensure it exists and update tracking
+            device = device_manager.get_d12_by_mac(device_mac)
+            if not device:
+                logger.info(f"🎲 Re-registering previously paired D12: {device_mac}")
+                device_manager.add_d12_device(device_mac, f"D12 Dice {device_mac[-8:]}")
+                pairing_manager.record_device_paired(device_mac, DEV_D12, f"D12 Dice {device_mac[-8:]}", 'short_range')
+
+            device_manager.update_d12_tracking(
+                device_mac,
+                gateway_radio_mac,
+                rssi,
+                version=hello_data.get('version'),
+                platform=hello_data.get('platform'),
+                battery_type=battery_type
+            )
+
+            logger.debug(f"D12 {device_mac} online (RSSI: {rssi} dBm)")
+
+            # Push pending re-trigger threshold config while the device is awake
+            self._process_d12_pending_config(device_mac)
     
     def _handle_plugin_hello(self, device_mac: str, hello_data: Dict, sender_ip: str, is_paired: bool):
         """Handle HELLO from plugin device (0xFE marker).
@@ -2608,6 +2730,104 @@ class NetworkServer:
         # Call event handler
         if self._door_event_handler:
             self._door_event_handler(sensor_mac, action, light_level, battery_mv)
+
+    def _handle_d12_event(self, device_mac: str, payload: bytes, sender_ip: str):
+        """Handle D12 dice event.
+
+        Args:
+            device_mac: D12 MAC
+            payload: Raw payload
+            sender_ip: Gateway IP that forwarded
+        """
+        event_data = self.decoder.parse_d12_event(payload)
+        if not event_data:
+            logger.warning(f"Invalid D12 event from {device_mac}")
+            return
+
+        action = event_data['action']
+        battery_mv = event_data.get('battery_mv')
+        face = event_data.get('face')
+        confidence = event_data.get('confidence')
+        version = event_data.get('version')
+        platform = event_data.get('platform')
+        battery_type = event_data.get('battery_type', 'li_ion')
+
+        action_str = {
+            13: "FACE_UP",
+            9: "SYNC"
+        }.get(action, f"UNKNOWN({action})")
+
+        logger.info(f"🎲 D12 {device_mac} -> {action_str} face={face} (confidence: {confidence}, battery: {battery_mv} mV)")
+
+        # Auto-add D12 if it doesn't exist
+        device = device_manager.get_d12_by_mac(device_mac)
+        if not device:
+            logger.info(f"Auto-registering D12: {device_mac}")
+            device_manager.add_d12_device(device_mac, f"D12 Dice {device_mac[-8:]}")
+            pairing_manager.record_device_paired(device_mac, DEV_D12, f"D12 Dice {device_mac[-8:]}", 'short_range')
+
+        # Find gateway for tracking
+        gateway_radio_mac = None
+        with self._gateway_lock:
+            for radio_mac, info in self._gateway_table.items():
+                if info['ip_address'] == sender_ip:
+                    gateway_radio_mac = radio_mac
+                    break
+
+        device_manager.update_d12_tracking(
+            device_mac,
+            gateway_radio_mac,
+            None,  # RSSI is not present in D12 event packets
+            battery_mv=battery_mv,
+            version=version,
+            platform=platform,
+            battery_type=battery_type,
+            action=action,
+            face=face,
+            confidence=confidence
+        )
+
+        # Call event handler
+        if self._d12_event_handler:
+            self._d12_event_handler(device_mac, action, face, battery_mv, confidence)
+
+        # Push pending re-trigger threshold config while the device is awake
+        self._process_d12_pending_config(device_mac)
+
+    def _process_d12_pending_config(self, device_mac: str):
+        """Send pending D12 config updates (lazy sync for sleeping devices).
+
+        Called whenever a D12 checks in (event or HELLO), since that is the
+        only time the device is guaranteed to be awake and listening.
+
+        Args:
+            device_mac: D12 MAC address
+        """
+        device = device_manager.get_d12_by_mac(device_mac)
+        if not device or not device.get('pending_retrigger_update'):
+            return
+
+        config = device.get('config') or {}
+        # New key is milliseconds; fall back to the legacy seconds key
+        retrigger_ms = config.get('retrigger_ms')
+        if retrigger_ms is None:
+            retrigger_ms = config.get('retrigger_seconds', 2) * 1000
+
+        def clear_flag(devices):
+            for item in devices:
+                if item.get('mac_address', '').upper() == device_mac.upper():
+                    item['pending_retrigger_update'] = False
+                    break
+            return devices
+
+        try:
+            if self.send_d12_retrigger_command(device_mac, retrigger_ms):
+                data_manager.update_json(FILE_D12_DEVICES, clear_flag)
+                logger.info(f"🎲 Pending re-trigger config pushed to {device_mac}")
+            else:
+                logger.warning(f"🎲 Re-trigger config push to {device_mac} did not confirm delivery; will retry on next check-in")
+        except Exception as e:
+            logger.error(f"Failed to push pending D12 config to {device_mac}: {e}")
     
     def _send_motion_sleep_command(self, sensor_mac: str, sleep_seconds: int):
         """Send one-time sleep command to motion sensor.
@@ -2648,7 +2868,47 @@ class NetworkServer:
                 
         except Exception as e:
             logger.error(f"Failed to send sleep command to {sensor_mac}: {e}")
-    
+
+    def send_d12_retrigger_command(self, device_mac: str, milliseconds: int) -> bool:
+        """Send the same-face re-trigger threshold to a D12 dice.
+
+        Args:
+            device_mac: D12 MAC address
+            milliseconds: Threshold in milliseconds (0 = report every roll, even same face)
+
+        Returns:
+            True if delivery was confirmed, False otherwise
+        """
+        try:
+            milliseconds = max(0, min(60000, int(milliseconds)))
+
+            logger.info(f"🎲 Sending re-trigger threshold to {device_mac}: {milliseconds} ms")
+
+            with self._delivery_lock:
+                msg_id = self._next_msg_id
+                self._next_msg_id = (self._next_msg_id + 1) % 256
+
+            # Threshold travels as uint32 LE at payload offset 2 (dual-stack v1/v2)
+            packet = self._encode_sys_cmd_dual(
+                device_mac,
+                CMD_SET_D12_RETRIGGER,
+                value=0,
+                msg_id=msg_id,
+                value_uint32=milliseconds
+            )
+
+            success = self._send_with_fallback(device_mac, packet, wait_for_delivery=True, msg_id=msg_id)
+
+            if success:
+                logger.info(f"✅ Re-trigger threshold delivered to {device_mac}: {milliseconds} ms")
+            else:
+                logger.warning(f"⚠️  Re-trigger command may not have reached {device_mac}")
+            return bool(success)
+
+        except Exception as e:
+            logger.error(f"Failed to send re-trigger command to {device_mac}: {e}")
+            return False
+
     def _handle_delivery_report(self, payload: bytes, sender_ip: str):
         """Handle delivery report from gateway.
         
@@ -2889,6 +3149,17 @@ class NetworkServer:
             device_manager.update_door_sensor_tracking(mac, gateway_radio_mac, rssi, version=hello_data.get('version'), platform=hello_data.get('platform'), battery_type=hello_data.get('battery_type', 'li_ion'))
             if not was_upgrade:
                 pairing_manager.record_device_paired(mac, DEV_DOOR, name, 'long_range')
+        elif dev_type == DEV_D12:
+            existing = device_manager.get_d12_by_mac(mac)
+            name = existing.get('name', f"D12 Dice {mac[-8:]}") if existing else f"D12 Dice {mac[-8:]}"
+            if not existing:
+                device_manager.add_d12_device(mac, name)
+            elif not was_upgrade:
+                # Re-paired after a factory reset: re-push saved re-trigger threshold on next check-in
+                device_manager.update_d12_device(mac, {'pending_retrigger_update': True})
+            device_manager.update_d12_tracking(mac, gateway_radio_mac, rssi, version=hello_data.get('version'), platform=hello_data.get('platform'), battery_type=hello_data.get('battery_type', 'li_ion'))
+            if not was_upgrade:
+                pairing_manager.record_device_paired(mac, DEV_D12, name, 'long_range')
         elif dev_type == DEV_PLUGIN_MARKER:
             plugin_uuid = hello_data.get('plugin_uuid')
             plugin_device_type = hello_data.get('plugin_device_type', 0)
@@ -2965,6 +3236,10 @@ class NetworkServer:
             door = device_manager.get_door_sensor_by_mac(norm)
             if door:
                 preferred_gw_mac = door.get('last_gateway') or door.get('gateway_mac')
+        if not preferred_gw_mac:
+            d12 = device_manager.get_d12_by_mac(norm)
+            if d12:
+                preferred_gw_mac = d12.get('last_seen_gateway') or d12.get('last_gateway') or d12.get('gateway_mac')
 
         with self._gateway_lock:
             if preferred_gw_mac and preferred_gw_mac in self._gateway_table:
@@ -3119,6 +3394,9 @@ class NetworkServer:
         door = device_manager.get_door_sensor_by_mac(mac)
         if door and door.get('battery_percent') is not None:
             return int(door['battery_percent'])
+        d12 = device_manager.get_d12_by_mac(mac)
+        if d12 and d12.get('battery_percent') is not None:
+            return int(d12['battery_percent'])
         return None
 
     def _flush_pending_security_actions(self, src_mac: str, sender_ip: str, proto_ver: int):
@@ -3366,6 +3644,12 @@ class NetworkServer:
             sensor = device_manager.get_door_sensor_by_mac(target_mac)
             if sensor:
                 gateway_mac = sensor.get('last_seen_gateway')
+
+        # D12 dice routing preference
+        if not gateway_mac:
+            d12 = device_manager.get_d12_by_mac(target_mac)
+            if d12:
+                gateway_mac = d12.get('last_seen_gateway')
         
         # Get all available gateways for fallback
         with self._gateway_lock:
@@ -3953,7 +4237,7 @@ class NetworkServer:
         """
         is_v2_battery = (
             self._use_v2_for_peer(device_mac)
-            and device_type in (DEV_BUTTON, DEV_REMOTE, DEV_MOTION, DEV_DOOR)
+            and device_type in (DEV_BUTTON, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12)
         )
 
         # Create queued OTA session
@@ -4364,6 +4648,12 @@ class NetworkServer:
                                 sensor = device_manager.get_door_sensor_by_mac(device_mac)
                                 if sensor:
                                     gateway_mac = sensor.get('last_seen_gateway')
+
+                            # D12 dice preferred gateway
+                            if not gateway_mac:
+                                d12 = device_manager.get_d12_by_mac(device_mac)
+                                if d12:
+                                    gateway_mac = d12.get('last_seen_gateway')
 
                             # Plugin device preferred gateway (stored in session)
                             if not gateway_mac:

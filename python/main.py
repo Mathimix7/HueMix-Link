@@ -8,7 +8,7 @@ from services.automation_service import automation_service
 from services.plugin_manager import plugin_manager
 from network.network_server import network_server
 from network.pairing_manager import pairing_manager
-from constants import FILE_BUTTONS, FILE_LIGHTSTRIPS, FILE_GATEWAYS, FILE_BRIDGE, FILE_PAIRING_HISTORY, DEFAULT_WEB_PORT, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS, FILE_PLUGINS
+from constants import FILE_BUTTONS, FILE_LIGHTSTRIPS, FILE_GATEWAYS, FILE_BRIDGE, FILE_PAIRING_HISTORY, DEFAULT_WEB_PORT, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS, FILE_D12_DEVICES, FILE_PLUGINS
 from waitress import serve
 from services.hue_config_sync import sync_device_configs_with_hue
 
@@ -26,6 +26,7 @@ if __name__ == '__main__':
             FILE_PAIRING_HISTORY: [],
             FILE_MOTION_SENSORS: [],
             FILE_DOOR_SENSORS: [],
+            FILE_D12_DEVICES: [],
             FILE_PLUGINS: {'plugins': []},
         }
 

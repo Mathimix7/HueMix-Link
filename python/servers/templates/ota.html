@@ -477,7 +477,7 @@ function renderDevicesTable() {
     otherDevices.forEach(device => {
         // For buttons, remotes, and motion sensors, match firmware based on platform
         let firmwareKey = device.type;
-        if ((device.type === 'button' || device.type === 'remote' || device.type === 'motion_sensor' || device.type === 'door_sensor') && device.platform) {
+        if ((device.type === 'button' || device.type === 'remote' || device.type === 'motion_sensor' || device.type === 'door_sensor' || device.type === 'd12_dice') && device.platform) {
             firmwareKey = `${device.type}_${device.platform}`;
         }
         // For lightstrips, match firmware based on model_id
@@ -596,7 +596,7 @@ function renderDevicesTable() {
     html += sortedOthers.map(device => {
         const firmwareKey = device.firmwareKey || device.type;
         const availableVersion = availableFirmwares[firmwareKey]?.version || '--';
-        const platformLabel = (device.type === 'button' || device.type === 'remote' || device.type === 'motion_sensor' || device.type === 'door_sensor') && device.platform ? ` (${device.platform.toUpperCase()})` : '';
+        const platformLabel = (device.type === 'button' || device.type === 'remote' || device.type === 'motion_sensor' || device.type === 'door_sensor' || device.type === 'd12_dice') && device.platform ? ` (${device.platform.toUpperCase()})` : '';
         
         // Model label for lightstrips
         const modelLabel = device.type === 'lightstrip' && device.model_id ? ` (Model ${device.model_id}: ${modelNames[device.model_id] || 'Unknown'})` : '';
@@ -782,7 +782,8 @@ function getTypeColor(type) {
         'button': 'pink',
         'remote': 'pink',
         'motion_sensor': 'teal',
-        'door_sensor': 'red'
+        'door_sensor': 'red',
+        'd12_dice': 'indigo'
     };
     return colors[type] || 'gray';
 }
@@ -797,7 +798,8 @@ function getTypeIcon(type) {
         'button': '<i class="fas fa-microchip"></i>',
         'remote': '<i class="fas fa-microchip"></i>',
         'motion_sensor': '<i class="fas fa-running"></i>',
-        'door_sensor': '<i class="fas fa-door-open"></i>'
+        'door_sensor': '<i class="fas fa-door-open"></i>',
+        'd12_dice': '<i class="fas fa-dice-d20"></i>'
     };
     return icons[type] || '<i class="fas fa-question"></i>';
 }
@@ -812,7 +814,8 @@ function formatDeviceType(type) {
         'button': 'Button',
         'remote': 'Remote',
         'motion_sensor': 'Motion Sensor',
-        'door_sensor': 'Door Sensor'
+        'door_sensor': 'Door Sensor',
+        'd12_dice': 'D12 Dice'
     };
     return typeNames[type] || type.charAt(0).toUpperCase() + type.slice(1);
 }
@@ -927,7 +930,7 @@ function reopenProgressModal(deviceMac, deviceType) {
 }
 
 function getBatteryInstructionText(device, deviceType, sessionState) {
-    const isBattery = ['button', 'remote', 'motion_sensor', 'door_sensor'].includes(deviceType);
+    const isBattery = ['button', 'remote', 'motion_sensor', 'door_sensor', 'd12_dice'].includes(deviceType);
     if (isBattery) {
         const isV2 = device && (device.crypto_mode === 'v2' || device.crypto_mode === 'v2-unverified');
         return isV2
@@ -1103,7 +1106,7 @@ async function retryUpdate() {
     
     // Determine firmware type based on device type, platform, or lightstrip model_id
     let firmwareKey = device.firmwareKey || device.type;
-    if ((device.type === 'button' || device.type === 'remote' || device.type === 'motion_sensor' || device.type === 'door_sensor') && device.platform) {
+    if ((device.type === 'button' || device.type === 'remote' || device.type === 'motion_sensor' || device.type === 'door_sensor' || device.type === 'd12_dice') && device.platform) {
         firmwareKey = `${device.type}_${device.platform}`;
     } else if (device.type === 'lightstrip' && device.model_id) {
         firmwareKey = `lightstrip_model${device.model_id}`;

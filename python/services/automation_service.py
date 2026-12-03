@@ -70,6 +70,7 @@ class AutomationService:
             self._network_server.set_button_event_handler(self._engine.handle_button_event)
             self._network_server.set_motion_event_handler(self._engine.handle_motion_event)
             self._network_server.set_door_event_handler(self._engine.handle_door_event)
+            self._network_server.set_d12_event_handler(self._engine.handle_d12_event)
             self._network_server.set_automation_engine(self._engine)
             logger.info("Network server updated in automation engine")
     
@@ -111,6 +112,7 @@ class AutomationService:
                 self._network_server.set_button_event_handler(self._engine.handle_button_event)
                 self._network_server.set_motion_event_handler(self._engine.handle_motion_event)
                 self._network_server.set_door_event_handler(self._engine.handle_door_event)
+                self._network_server.set_d12_event_handler(self._engine.handle_d12_event)
                 self._network_server.set_automation_engine(self._engine)
             
             # Start the engine

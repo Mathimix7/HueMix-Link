@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}D12 Dice - HueMix-Link{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pages/d12.css') }}">
+{% endblock %}
+
+{% block content %}
+<!-- Toast Notification -->
+<div id="toast-notification" class="hidden fixed top-4 right-4 z-50 max-w-md">
+    <div id="toast-container" class="rounded-lg shadow-2xl border-l-4 border-green-500 p-4 flex items-start space-x-3 transform transition-all duration-300 ease-out bg-green-50 translate-x-full opacity-0">
+        <div class="flex-shrink-0">
+            <i id="toast-icon" class="fas fa-check-circle text-2xl text-green-600"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+            <p id="toast-title" class="text-sm font-semibold text-gray-900"></p>
+            <p id="toast-message" class="text-sm text-gray-700 mt-1"></p>
+        </div>
+        <button onclick="hideToast()" class="flex-shrink-0 inline-flex items-center text-gray-400 hover:text-gray-600 transition-colors">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+</div>
+
+<div class="max-w-7xl mx-auto">
+    <div class="mb-8">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-indigo-600 to-purple-500 bg-clip-text text-transparent mb-1">
+                    D12 Dice Configuration
+                </h1>
+                <p class="text-gray-600">Assign an action to each face of your dodecahedron dice. Roll it to trigger.</p>
+            </div>
+            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+                <i class="fas fa-arrow-left mr-2"></i>Back to Home
+            </a>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+        <div class="flex items-center justify-between mb-6">
+            <h2 class="text-xl font-semibold text-gray-800">
+                <i class="fas fa-dice-d20 mr-2 text-indigo-600"></i>Available D12 Dice
+            </h2>
+            <button onclick="refreshDevices()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
+                <i id="refresh-icon" class="fas fa-sync-alt mr-2 transition-transform duration-500"></i>Refresh
+            </button>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dice Name</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">MAC Address</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Battery</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Roll</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Enabled</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="devices-table-body" class="bg-white divide-y divide-gray-200">
+                    <tr>
+                        <td colspan="7" class="px-6 py-8 text-center text-gray-500">
+                            <div class="space-y-2">
+                                <div class="h-4 w-48 mx-auto skeleton"></div>
+                                <div class="h-4 w-56 mx-auto skeleton"></div>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Modal -->
+<div id="rename-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-2">
+            <h3 class="text-lg font-semibold text-gray-900">Rename Dice</h3>
+            <div class="mt-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Device Name</label>
+                <input type="text" id="device-name" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Enter dice name">
+            </div>
+            <div class="flex justify-end space-x-3 mt-5">
+                <button onclick="closeRenameModal()" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors">Cancel</button>
+                <button onclick="saveDeviceName()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Modal -->
+<div id="delete-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-2 text-center">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
+                <i class="fas fa-trash text-red-600 text-xl"></i>
+            </div>
+            <h3 class="text-lg font-semibold text-gray-900">Delete Dice</h3>
+            <p class="text-sm text-gray-600 mt-2">Are you sure you want to delete <span id="delete-device-name" class="font-semibold"></span>? This cannot be undone.</p>
+            <div class="flex justify-center space-x-3 mt-5">
+                <button onclick="closeDeleteModal()" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors">Cancel</button>
+                <button onclick="confirmDelete()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Configuration Modal -->
+<div id="config-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-10 mx-auto p-6 border w-[720px] max-w-[95vw] shadow-lg rounded-md bg-white mb-10">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-xl font-semibold text-gray-900">
+                <i class="fas fa-dice-d20 mr-2 text-indigo-600"></i>Configure <span id="config-device-name" class="text-indigo-600"></span>
+            </h3>
+            <button onclick="closeConfigModal()" class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+        </div>
+
+        <!-- Options -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div class="bg-gray-50 rounded-xl p-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Same-Face Re-trigger</label>
+                <div class="relative">
+                    <input type="number" id="retrigger-input" min="0" max="60000" step="100" value="2000"
+                           class="w-full pr-10 pl-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <span class="absolute inset-y-0 right-3 flex items-center text-xs text-gray-400 pointer-events-none">ms</span>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">Rolling the same face again triggers only if it was in your hand this long. 0 = trigger on every roll. Sent to the device automatically.</p>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-4 flex items-center gap-4">
+                <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                    <input type="checkbox" id="mirror-mode" class="sr-only peer">
+                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                </label>
+                <div>
+                    <span class="text-sm font-medium text-gray-700">Mirror Mode</span>
+                    <p class="text-xs text-gray-500 mt-1">Only faces 1&ndash;6 are configurable; rolling faces 7&ndash;12 triggers the opposite face's action (7&rarr;6, 8&rarr;5 &hellip; 12&rarr;1).</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Face grid -->
+        <div class="border-t border-gray-200 pt-4">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-semibold text-gray-700 uppercase tracking-wide">Face Actions</h4>
+                <p class="text-xs text-gray-500">Click a face to pick a room/zone and action. The face pointing UP when the dice settles triggers it.</p>
+            </div>
+            <div id="face-grid" class="face-grid">
+                <!-- faces rendered by JS -->
+            </div>
+        </div>
+
+        <div class="flex justify-end space-x-3 mt-6">
+            <button onclick="closeConfigModal()" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors">Cancel</button>
+            <button onclick="saveConfiguration()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
+                <i class="fas fa-save mr-2"></i>Save Configuration
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Face Action Modal -->
+<div id="face-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-[480px] max-w-[95vw] shadow-lg rounded-md bg-white">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-semibold text-gray-900">Face <span id="face-modal-number" class="text-indigo-600"></span> Action</h3>
+            <button onclick="closeFaceModal()" class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+        </div>
+
+        <label class="block text-sm font-medium text-gray-700 mb-1">Room or Zone</label>
+        <select id="face-room-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-4"></select>
+
+        <label class="block text-sm font-medium text-gray-700 mb-1">Action</label>
+        <select id="face-action-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-4">
+            <option value="nothing">Do Nothing</option>
+            <option value="scene">Activate Scene</option>
+            <option value="on">Turn On</option>
+            <option value="off">Turn Off</option>
+        </select>
+
+        <!-- Single scene -->
+        <div id="face-scene-container" class="hidden mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-1">Scene</label>
+            <select id="face-scene-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+
+        <div class="flex justify-end space-x-3 mt-5">
+            <button onclick="closeFaceModal()" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors">Cancel</button>
+            <button onclick="saveFaceAction()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">Apply to Face</button>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/pages/d12.js') }}"></script>
+{% endblock %}

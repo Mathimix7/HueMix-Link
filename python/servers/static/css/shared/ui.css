@@ -30,12 +30,14 @@
     transform: rotate(360deg);
 }
 
-.battery-tooltip {
+.battery-tooltip,
+.roll-tooltip {
     position: relative;
     display: inline-flex;
 }
 
-.battery-tooltip .tooltip-content {
+.battery-tooltip .tooltip-content,
+.roll-tooltip .tooltip-content {
     visibility: hidden;
     position: absolute;
     z-index: 1000;
@@ -53,7 +55,8 @@
     pointer-events: none;
 }
 
-.battery-tooltip .tooltip-content::after {
+.battery-tooltip .tooltip-content::after,
+.roll-tooltip .tooltip-content::after {
     content: "";
     position: absolute;
     top: 100%;
@@ -63,7 +66,8 @@
     border-top-color: #1f2937;
 }
 
-.battery-tooltip:hover .tooltip-content {
+.battery-tooltip:hover .tooltip-content,
+.roll-tooltip:hover .tooltip-content {
     visibility: visible;
     opacity: 1;
 }

@@ -14,11 +14,13 @@ from constants import (
     ACT_MOTION_DETECTED,
     ACT_DOOR_OPENED,
     ACT_DOOR_CLOSED,
+    ACT_D12_FACE_UP,
     ACT_SYNC,
     TIMEOUT_SCENE_CYCLE,
     FILE_LIGHTSTRIPS,
     FILE_MOTION_SENSORS,
     FILE_DOOR_SENSORS,
+    FILE_D12_DEVICES,
     REMOTE_ACTION_NORMAL,
     REMOTE_ACTION_TOGGLE,
     REMOTE_ACTION_BRIGHTNESS_UP,
@@ -1282,6 +1284,82 @@ class AutomationEngine:
                 )
         except Exception as e:
             logger.error(f"Failed handling door event for {sensor_mac}: {e}")
+
+    # ===== D12 Dice Handling =====
+
+    def handle_d12_event(self, device_mac: str, action: int, face: Optional[int] = None,
+                         battery_mv: Optional[int] = None, confidence: Optional[int] = None):
+        """Handle D12 dice event and execute the configured per-face action.
+
+        Each face has its own simple action and its own room/zone target:
+        - 'scene'  : activate a fixed scene (needs 'scene_id')
+        - 'on'     : turn the face's room/zone on
+        - 'off'    : turn the face's room/zone off
+        - 'nothing'/None : face is disabled
+
+        Args:
+            device_mac: D12 MAC address
+            action: ACT_D12_FACE_UP or ACT_SYNC
+            face: Physical die face 1-12
+            battery_mv: Battery voltage in millivolts
+            confidence: Detection confidence 0-255
+        """
+        if action != ACT_D12_FACE_UP:
+            return
+
+        if not face or face < 1 or face > 12:
+            logger.debug(f"D12 event ignored: invalid face {face}")
+            return
+
+        device = device_manager.get_d12_by_mac(device_mac)
+        if not device:
+            logger.debug(f"D12 event ignored: device {device_mac} not configured")
+            return
+
+        config = device.get('config', {})
+        if not config.get('enabled', True):
+            logger.debug(f"D12 {device_mac} is disabled, ignoring event")
+            return
+
+        # Mirror mode: faces 7-12 replicate faces 6-1 (each face maps to its opposite)
+        if config.get('mirror_mode', False) and face > 6:
+            logger.info(f"🎲 D12 {device_mac} mirror mode: face {face} -> face {13 - face}")
+            face = 13 - face
+
+        face_actions = config.get('face_actions', {})
+        face_config = face_actions.get(str(face)) or {}
+        action_type = face_config.get('action_type', 'nothing')
+
+        if action_type in (None, '', 'nothing'):
+            logger.debug(f"D12 {device_mac} face {face}: no action configured")
+            return
+
+        # Per-face target, falling back to any device-level target
+        target_id = face_config.get('target_id') or config.get('target_id') or config.get('room_id')
+        target_type = face_config.get('target_type') or config.get('target_type') or 'room'
+        if target_type not in ('room', 'zone'):
+            target_type = 'room'
+
+        if not target_id:
+            logger.debug(f"D12 {device_mac} face {face} has no room or zone assigned")
+            return
+
+        try:
+            if action_type == 'scene':
+                scene_id = face_config.get('scene_id')
+                if not scene_id:
+                    logger.warning(f"D12 {device_mac} face {face}: 'scene' action without scene_id")
+                    return
+                self._activate_scene(target_id, scene_id, source='d12', target_type=target_type)
+            elif action_type == 'on':
+                self._turn_on_group(target_id, target_type, source='d12')
+            elif action_type == 'off':
+                self._turn_off_group(target_id, target_type, source='d12')
+            else:
+                logger.warning(f"D12 {device_mac} face {face}: unsupported action '{action_type}'")
+        except Exception as e:
+            logger.error(f"Failed handling D12 event for {device_mac}: {e}")
+
 
     
     def _get_current_time_slot(self, time_slots: List[Dict]) -> Optional[Dict]:

@@ -23,6 +23,7 @@ PKT_SCENE_REQ = 0x12
 PKT_DELIVERY_RPT = 0x13
 PKT_MOTION_EVENT = 0x14
 PKT_DOOR_EVENT = 0x15
+PKT_D12_EVENT = 0x16
 PKT_OTA_NOTIFY = 0x20
 PKT_OTA_READY = 0x21
 PKT_OTA_CHUNK = 0x22
@@ -40,6 +41,7 @@ DEV_LIGHT = 3
 DEV_REMOTE = 4
 DEV_MOTION = 5
 DEV_DOOR = 6
+DEV_D12 = 7
 DEV_PLUGIN_MARKER = 0xFE  # Unpaired plugin device (sends with plugin UUID in HELLO)
 
 # ===== Button Action Codes =====
@@ -49,6 +51,7 @@ ACT_RELEASE = 3
 ACT_MOTION_DETECTED = 10
 ACT_DOOR_OPENED = 11
 ACT_DOOR_CLOSED = 12
+ACT_D12_FACE_UP = 13
 ACT_SYNC = 9
 
 # ===== Remote Button Action Types =====
@@ -65,6 +68,7 @@ CMD_NIGHT_MODE_OFF = 2  # LED ON
 CMD_NETNODE_WIFI_STATUS = 3  # Net node connectivity status (payload[1]: 0=offline, 1=online)
 CMD_SET_MOTION_COOLDOWN = 0x40  # Set motion sensor cooldown period (persistent)
 CMD_SET_MOTION_SLEEP = 0x41  # Set motion sensor one-time sleep duration (not saved)
+CMD_SET_D12_RETRIGGER = 0x42  # Set D12 same-face re-trigger threshold in milliseconds (persistent; 0 = report every roll)
 CMD_SET_LED_COUNT = 0x50
 CMD_UPGRADE_TO_V2 = 0x60  # Trigger in-place v1 -> v2 TOFU handshake
 CMD_SET_PIN = 0x61        # Provision 6-digit PIN over encrypted v2 channel (write-once)
@@ -139,6 +143,7 @@ V2_HELLO_CAP_OFFSETS = {
     DEV_REMOTE: 7,
     DEV_MOTION: 6,
     DEV_DOOR: 6,
+    DEV_D12: 6,
     DEV_PLUGIN_MARKER: 23,
 }
 
@@ -167,6 +172,7 @@ FILE_MOTION_SENSORS = 'motion_sensors.json'
 FILE_BUTTONS = 'buttons.json'
 FILE_LIGHTSTRIPS = 'lightstrips.json'
 FILE_DOOR_SENSORS = 'door_sensors.json'
+FILE_D12_DEVICES = 'd12_devices.json'
 FILE_BRIDGE = 'bridge.json'
 FILE_CONFIG = 'config.json'
 FILE_PAIRING_HISTORY = 'pairing_history.json'

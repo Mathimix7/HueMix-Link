@@ -32,6 +32,7 @@ enum PacketType {
   PKT_DELIVERY_RPT = 0x13,
   PKT_MOTION_EVENT = 0x14, 
   PKT_DOOR_EVENT   = 0x15,
+  PKT_D12_EVENT    = 0x16,
 
   PKT_OTA_NOTIFY   = 0x20,
   PKT_OTA_READY    = 0x21,
@@ -57,6 +58,7 @@ enum PacketType {
 #define DEV_REMOTE  4
 #define DEV_MOTION  5
 #define DEV_DOOR    6
+#define DEV_D12     7
 
 // --- ACTION CODES ---
 #define ACT_CLICK        1
@@ -66,6 +68,7 @@ enum PacketType {
 #define ACT_MOTION_DETECTED  10
 #define ACT_DOOR_OPENED      11
 #define ACT_DOOR_CLOSED      12
+#define ACT_D12_FACE_UP      13
 
 // --- PLATFORM/BATTERY FLAGS (packed in payload platform byte) ---
 #define PLATFORM_FLAG_ESP8266         0x01
@@ -118,6 +121,17 @@ typedef struct {
   uint8_t version_patch;
   uint8_t platform;  // 0=ESP32, 1=ESP8266
 } Payload_Door;
+
+typedef struct {
+  uint8_t action;  // ACT_D12_FACE_UP
+  uint16_t battery_mv;
+  uint8_t face;         // Physical die face 1-12 (0 = unknown/edge)
+  uint8_t confidence;   // Dot-product match quality scaled to 0-255
+  uint8_t version_major;
+  uint8_t version_minor;
+  uint8_t version_patch;
+  uint8_t platform;  // 0=ESP32, 1=ESP8266
+} Payload_D12;
 
 typedef struct {
   uint8_t count;
@@ -174,6 +188,7 @@ typedef struct {
     Payload_Button      btn;
     Payload_Motion      motion;
     Payload_Door        door;
+    Payload_D12         d12;
     Payload_GatewayList gwList;
     Payload_Report      report;
     Payload_SysCmd      sys;

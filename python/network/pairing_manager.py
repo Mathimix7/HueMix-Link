@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 from network.device_manager import device_manager
 from services.data_manager import data_manager
-from constants import DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_PLUGIN_MARKER, FILE_PAIRING_HISTORY
+from constants import DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12, DEV_PLUGIN_MARKER, FILE_PAIRING_HISTORY
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,7 @@ class PairingManager:
                     'motion': DEV_MOTION,
                     'door': DEV_DOOR,
                     'plugin': DEV_PLUGIN_MARKER,
+                    'd12': DEV_D12,
                 }
                 allowed_types = []
                 for device_type in device_types:
@@ -161,7 +162,8 @@ class PairingManager:
                 DEV_LIGHT: 'light',
                 DEV_REMOTE: 'remote',
                 DEV_MOTION: 'motion',
-                DEV_DOOR: 'door'
+                DEV_DOOR: 'door',
+                DEV_D12: 'd12'
             }
             allowed_type_names = [type_map.get(t, f'unknown({t})') for t in self._allowed_types]
             
@@ -250,6 +252,11 @@ class PairingManager:
                     if sensor:
                         device_copy['name'] = sensor.get('name', device['name'])
                         device_copy['id'] = sensor.get('id')
+                elif device['type'] == DEV_D12:
+                    dice = device_manager.get_d12_by_mac(device['mac'])
+                    if dice:
+                        device_copy['name'] = dice.get('name', device['name'])
+                        device_copy['id'] = dice.get('id')
                 
                 try:
                     from network.security_store import security_store

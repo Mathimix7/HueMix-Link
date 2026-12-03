@@ -520,6 +520,43 @@ Battery-powered. **Double-press the reset button** to enter OTA mode. Then flash
 
 ---
 
+### D12 Dice
+
+The D12 Dice is a battery-powered dodecahedron with a BMI160 IMU (SPI). It detects which of its 12 faces is pointing up after a roll and triggers a configurable per-face action via the automation engine. It sleeps in deep sleep and wakes from accelerometer motion (EXT1); unpaired devices stay silent except for the reset button.
+
+**Events sent**
+
+- Face-up event (face 1-12, detection confidence 0-255)
+- Battery voltage
+- Firmware version / platform metadata
+
+**LED indicators**
+
+| State | Meaning |
+|-------|---------|
+| 1 short blink | Wake from motion |
+| Brief flash | Face event sent |
+| 5 blinks | Device powered on |
+
+**Setup and pairing**
+
+1. Flash the `esp32_d12_dice` firmware via serial or the OTA page
+2. Single-press the reset button to broadcast a pairing request (unpaired dice never wake or report from motion — pairing is reset-button only)
+3. After pairing, open the D12 page and configure each face
+
+**Per-face configuration**
+
+- Each face gets its own room/zone and one simple action: **Activate Scene**, **Turn On**, or **Turn Off**
+- **Mirror Mode**: only faces 1-6 are configurable; rolling faces 7-12 triggers the opposite face's action (7→6, 8→5 … 12→1)
+- **Same-Face Re-trigger** (ms): rolling the same face again only triggers if it was continuously in-hand this long since it last rested. Desk taps and nudges are ignored. 0 = trigger on every roll. The value is pushed to the device automatically the next time it checks in
+- Faces without an action do nothing
+
+**OTA**
+
+Battery-powered. **Double-press the reset button** to enter OTA mode. Then flash from the OTA page.
+
+---
+
 ### Lightstrip
 
 <table><tr>

@@ -58,19 +58,19 @@
 #define PIN_MOSI    23   // VSPI MOSI (SDI)
 #endif
 #ifndef PIN_INT
-#define PIN_INT     26   // BMI160 INT1 -> RTC GPIO for Deep Sleep Wakeup
+#define PIN_INT     27   // BMI160 INT1 -> RTC GPIO for Deep Sleep Wakeup
 #endif
 #ifndef PIN_RESET
 #define PIN_RESET   14   // Factory reset button
 #endif
 #ifndef PIN_LED
-#define PIN_LED     25   // Status LED
+#define PIN_LED     4    // Status LED
 #endif
 #ifndef PIN_BATTERY
 #define PIN_BATTERY 35   // Battery voltage ADC
 #endif
 #ifndef PIN_BAT_TYPE
-#define PIN_BAT_TYPE 33  // Battery type detect: HIGH=CR123A, LOW=Li-Ion
+#define PIN_BAT_TYPE 16  // Battery type detect: HIGH=CR123A, LOW=Li-Ion
 #endif
 
 #define LED_ACTIVE_HIGH HIGH

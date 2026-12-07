@@ -697,6 +697,11 @@ void setupAnyMotionSleep() {
 // ------------------------------------------------------------------
 // FACE DETECTION (ported from magic-cube reference)
 // ------------------------------------------------------------------
+// BMI160 (U2, rotated 90 deg on the pentagonal PCB) sits 36 deg off in yaw
+// relative to the 0/36 deg reference crowns, so rotate both crowns by -36 deg
+// to align the ideal normals with the physical faces.
+const float D12_YAW_OFFSET_DEG = -36.0f;
+
 void computeIdealDodecahedronVectors() {
   // Face 1: Top (+Z)
   DODECA_VECTORS[0][0] = 0.0f;
@@ -705,7 +710,7 @@ void computeIdealDodecahedronVectors() {
 
   // Faces 2 to 6: Upper crown of 5 faces (tilted at 63.43 degrees from +Z)
   for (int k = 0; k < 5; k++) {
-    float alpha = k * 72.0f * (3.14159265f / 180.0f);
+    float alpha = (D12_YAW_OFFSET_DEG + k * 72.0f) * (3.14159265f / 180.0f);
     DODECA_VECTORS[k + 1][0] = S_THETA * cos(alpha);
     DODECA_VECTORS[k + 1][1] = S_THETA * sin(alpha);
     DODECA_VECTORS[k + 1][2] = C_THETA;
@@ -713,7 +718,7 @@ void computeIdealDodecahedronVectors() {
 
   // Faces 7 to 11: Lower crown of 5 faces (tilted at 63.43 degrees from -Z, offset by 36 deg)
   for (int k = 0; k < 5; k++) {
-    float beta = (36.0f + k * 72.0f) * (3.14159265f / 180.0f);
+    float beta = (D12_YAW_OFFSET_DEG + 36.0f + k * 72.0f) * (3.14159265f / 180.0f);
     DODECA_VECTORS[k + 6][0] = S_THETA * cos(beta);
     DODECA_VECTORS[k + 6][1] = S_THETA * sin(beta);
     DODECA_VECTORS[k + 6][2] = -C_THETA;

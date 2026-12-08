@@ -79,7 +79,8 @@
 #define REG_CHIP_ID       0x00
 #define REG_PMU_STATUS    0x03
 #define REG_DATA_START    0x0C // Burst read: 6 bytes Gyro + 6 bytes Accel
-#define REG_INT_STATUS    0x1F // Reading clears latched interrupts
+#define REG_INT_STATUS_0  0x1C // Interrupt status 0 (bit 2=anym, bit 6=orient, bit 7=flat)
+#define REG_INT_STATUS    0x1F // Interrupt status 3
 #define REG_ACC_CONF      0x40
 #define REG_ACC_RANGE     0x41
 #define REG_GYR_CONF      0x42
@@ -90,19 +91,28 @@
 #define REG_INT_MAP_0     0x55
 #define REG_INT_MOTION_0  0x5F
 #define REG_INT_MOTION_1  0x60
+#define REG_INT_ORIENT_0  0x65
+#define REG_INT_ORIENT_1  0x66
+#define REG_INT_FLAT_0    0x67
+#define REG_INT_FLAT_1    0x68
 #define REG_CMD           0x7E
 
 // --- SYSTEM COMMANDS (must match python/constants.py) ---
 #define CMD_SET_D12_RETRIGGER 0x42  // payload[2..5] = same-face re-trigger threshold in ms (uint32 LE, 0 = report every roll)
 
 // --- FACE DETECTION TUNING ---
-#define GYRO_STILL_LIMIT     0.35f  // rad/s
-#define ACC_JITTER_LIMIT     0.05f  // g jitter between samples
+// Table stillness (strict: rejects in-hand micro-tremor so holding it never sends)
+#define GYRO_STILL_LIMIT     0.15f  // rad/s (~8.6 deg/s)
+#define ACC_JITTER_LIMIT     0.025f // g jitter between samples
 #define ACC_MIN              0.80f  // g (gravity sanity window)
 #define ACC_MAX              1.20f
 #define FACE_CONFIRM_DOT     0.82f  // adjacent dodecahedron faces dot ~0.45, so >0.82 is unambiguous
-#define FACE_SETTLE_MS       300    // face must stay confirmed this long
+#define FACE_SETTLE_MS       900    // must rest solidly on a face this long before sending
+#define IN_HAND_GLOW_MS      150    // minimum motion before alive-in-hand glow starts (ignores brief bumps)
 #define MOTIONLESS_SLEEP_MS  3000   // resting motionless on edge/tilt -> sleep
+// Awake idle poll (looser: ignores light desk vibrations during the 3s post-event window)
+#define AWAKE_MOTION_GYRO    0.50f  // rad/s
+#define AWAKE_MOTION_ACC     0.10f  // g
 #define SAMPLE_INTERVAL_MS   20
 #define DEFAULT_RETRIGGER_MS 2000UL // same-face re-trigger after this much in-hand motion
 #define MAX_RETRIGGER_MS 60000UL    // sanity clamp on incoming threshold
@@ -135,9 +145,10 @@ const int MATH_TO_PHYSICAL[13] = {
   12   // Math 12 -> Physical 12 (Opposite of 1: 13 - 1 = 12)
 };
 
-// --- LED BREATHING (for OTA) ---
+// --- LED BREATHING (for OTA & alive-in-hand PWM) ---
 #define LED_PWM_FREQ 5000
-#define LED_PWM_RESOLUTION 8
+#define LED_PWM_RESOLUTION 12
+#define LED_PWM_MAX ((1 << LED_PWM_RESOLUTION) - 1)  // 4095
 Ticker breathingTicker;
 int breathingDirection = 1;
 int breathingBrightness = 0;
@@ -206,8 +217,87 @@ void sendPacket(uint8_t packetType, uint8_t action);
 void goToSleepDice();
 
 // --- LED FUNCTIONS ---
+bool ledPwmActive = false;
+float ledCurrentLevel = 0.0f; // Perceptual brightness 0.0..1.0
+
+static inline uint32_t ledLevelToDuty(float level) {
+  if (level <= 0.0f) return 0;
+  if (level >= 1.0f) return LED_PWM_MAX;
+  // Gamma 2.4 maps linear 0..1 to smooth human-eye brightness on 12-bit PWM
+  float corrected = powf(level, 2.4f);
+  return (uint32_t)(corrected * (float)LED_PWM_MAX + 0.5f);
+}
+
+void ledPwmBegin() {
+  if (breathingActive || ledPwmActive) return;
+  ledcAttach(PIN_LED, LED_PWM_FREQ, LED_PWM_RESOLUTION);
+  ledPwmActive = true;
+}
+
+void ledPwmWriteLevel(float level) {
+  if (breathingActive) return;
+  if (!ledPwmActive) ledPwmBegin();
+  if (level < 0.0f) level = 0.0f;
+  if (level > 1.0f) level = 1.0f;
+  ledCurrentLevel = level;
+  uint32_t duty = ledLevelToDuty(level);
+  ledcWrite(PIN_LED, LED_ACTIVE_HIGH ? duty : (LED_PWM_MAX - duty));
+}
+
+void ledPwmSlewTo(float target, float alpha = 0.16f) {
+  ledPwmWriteLevel(ledCurrentLevel + (target - ledCurrentLevel) * alpha);
+}
+
+void ledPwmEnd() {
+  if (!ledPwmActive) return;
+  ledcWrite(PIN_LED, LED_ACTIVE_HIGH ? 0 : LED_PWM_MAX);
+  ledcDetach(PIN_LED);
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, !LED_ACTIVE_HIGH);
+  ledPwmActive = false;
+  ledCurrentLevel = 0.0f;
+}
+
+void ledPwmFadeOut(uint16_t durationMs = 240) {
+  if (breathingActive || !ledPwmActive || ledCurrentLevel <= 0.005f) {
+    ledPwmEnd();
+    return;
+  }
+  float start = ledCurrentLevel;
+  const int steps = 24;
+  uint16_t stepDelay = durationMs / steps;
+  for (int i = 1; i <= steps; i++) {
+    float t = 1.0f - ((float)i / (float)steps);
+    ledPwmWriteLevel(start * t);
+    delay(stepDelay);
+  }
+  ledPwmEnd();
+}
+
+void ledConfirmPulse() {
+  if (breathingActive) return;
+  ledPwmBegin();
+  float start = ledCurrentLevel;
+  // Smooth swell to full brightness (~110 ms)
+  for (int i = 1; i <= 11; i++) {
+    float t = (float)i / 11.0f;
+    float ease = 1.0f - (1.0f - t) * (1.0f - t);
+    ledPwmWriteLevel(start + (1.0f - start) * ease);
+    delay(10);
+  }
+  // Silky perceptual fade to off (~380 ms)
+  for (int i = 1; i <= 38; i++) {
+    float t = 1.0f - ((float)i / 38.0f);
+    ledPwmWriteLevel(t);
+    delay(10);
+  }
+  ledPwmEnd();
+  lastActivityTime = millis();
+}
+
 void triggerLed(int duration) {
   if (breathingActive) return;
+  ledPwmEnd();
   digitalWrite(PIN_LED, LED_ACTIVE_HIGH);
   delay(duration);
   digitalWrite(PIN_LED, !LED_ACTIVE_HIGH);
@@ -216,6 +306,7 @@ void triggerLed(int duration) {
 
 void ledBlink(int times, int delayMs) {
   if (breathingActive) return;
+  ledPwmEnd();
   for(int i = 0; i < times; i++) {
     digitalWrite(PIN_LED, LED_ACTIVE_HIGH);
     delay(delayMs);
@@ -225,7 +316,7 @@ void ledBlink(int times, int delayMs) {
 }
 
 void updateBreathing() {
-  breathingBrightness += breathingDirection * 10;
+  breathingBrightness += breathingDirection * 8;
   if (breathingBrightness >= 255) {
     breathingBrightness = 255;
     breathingDirection = -1;
@@ -234,14 +325,12 @@ void updateBreathing() {
     breathingDirection = 1;
   }
 
-  if (LED_ACTIVE_HIGH) {
-    ledcWrite(PIN_LED, breathingBrightness);
-  } else {
-    ledcWrite(PIN_LED, 255 - breathingBrightness);
-  }
+  uint32_t duty = ledLevelToDuty((float)breathingBrightness / 255.0f);
+  ledcWrite(PIN_LED, LED_ACTIVE_HIGH ? duty : (LED_PWM_MAX - duty));
 }
 
 void startLedBreathing() {
+  ledPwmEnd();
   ledcAttach(PIN_LED, LED_PWM_FREQ, LED_PWM_RESOLUTION);
   breathingBrightness = 0;
   breathingDirection = 1;
@@ -675,22 +764,33 @@ bool initBMI160() {
 void wakeBMI160() {
   writeReg(REG_CMD, 0x11);  // ACC normal mode
   delay(10);
-  writeReg(REG_CMD, 0x15);  // GYR normal mode
-  delay(50);
+  writeReg(REG_CMD, 0x15);  // GYR normal mode (datasheet startup up to 80 ms)
+  delay(80);
 }
 
-// Arm the any-motion interrupt and put the IMU in low power for sleep
+// Arm orientation-change + high-threshold any-motion interrupts and put IMU in low power
 void setupAnyMotionSleep() {
-  writeReg(REG_INT_EN_0, 0x07);       // Any-motion enable x/y/z
-  writeReg(REG_INT_MAP_0, 0x04);      // Any-motion -> INT1
+  // Orientation interrupt: wakes on real sustained tilts (>100ms) across XY quadrants
+  // or up/down flips. blocking=0b11 + 187.5mg hysteresis rejects desk taps/vibrations.
+  writeReg(REG_INT_ORIENT_0, 0x3C);   // hyst=3 (187.5mg), blocking=0b11 (tap/spike reject + 100ms), symmetrical
+  writeReg(REG_INT_ORIENT_1, 0x48);   // ud_en=1 (up/down included), theta=8 (~5.6 deg)
+
+  // High-threshold any-motion fallback: only catches real rolls between faces sharing
+  // an orientation quadrant (e.g. 2<->3, 10<->11) without waking on desk taps
+  writeReg(REG_INT_MOTION_0, 0x03);   // 4 consecutive samples
+  writeReg(REG_INT_MOTION_1, 0x18);   // ~375mg threshold at +/- 4g
+
+  // Note: INT_FLAT intentionally omitted - its 640ms hold timer fires after entering sleep.
+  writeReg(REG_INT_EN_0, 0x47);       // Enable orient (6), any-motion x/y/z (2..0)
+  writeReg(REG_INT_MAP_0, 0x44);      // Map orient (6), any-motion (2) -> INT1
   writeReg(REG_INT_OUT_CTRL, 0x0A);   // INT1 active high, push-pull
   writeReg(REG_INT_LATCH, 0x0F);      // Latched
-  writeReg(REG_INT_MOTION_0, 0x03);
-  writeReg(REG_INT_MOTION_1, 0x12);   // ~250mg threshold at +/- 4g
 
   writeReg(REG_CMD, 0x14); // GYR suspend
   delay(5);
   writeReg(REG_CMD, 0x12); // ACC low-power mode (~15 uA)
+  delay(150);              // Wait past INT_ORIENT's 100ms initial evaluation window
+  writeReg(REG_CMD, 0xB1); // INT_RESET: clear initial orient latch so INT1 starts LOW
   delay(5);
 }
 
@@ -776,9 +876,15 @@ void settleAndReport() {
   unsigned long stableFaceStart = 0;
   unsigned long motionlessStart = millis();
   unsigned long lastSampleMs = millis();
+  unsigned long glowStartMs = 0;
+  bool inHandGlowActive = false;
   int candidateFace = 0;
 
-  float lastAx = 0, lastAy = 0, lastAz = 0;
+  // Seed baseline accel so the first sample doesn't look like a 1g jump from (0,0,0)
+  float lastAx = 0, lastAy = 0, lastAz = 0, dummyGx = 0, dummyGy = 0, dummyGz = 0;
+  readSensor(lastAx, lastAy, lastAz, dummyGx, dummyGy, dummyGz);
+  delay(SAMPLE_INTERVAL_MS);
+  lastSampleMs = millis();
 
   while (true) {
     float ax, ay, az, gx, gy, gz;
@@ -811,48 +917,67 @@ void settleAndReport() {
         if (instantFace != candidateFace) {
           candidateFace = instantFace;
           stableFaceStart = now;
-        } else if (now - stableFaceStart >= FACE_SETTLE_MS) {
-          // Face confirmed!
-          bool isNewFace = ((uint8_t)candidateFace != lastReportedFace);
+        } else {
+          unsigned long settledFor = now - stableFaceStart;
 
-          Serial.printf("[D12] CONFIRMED: Face %d is UP (Match: %.1f%%, motion: %lu ms, %s)\n",
-            candidateFace, confidence * 100.0f, (unsigned long)motionTimeMs,
-            isNewFace ? "new face" : "same face");
-
-          if (isNewFace || motionTimeMs >= retriggerMs) {
-            // New faces always report so flips stay responsive. Same-face
-            // re-triggers require continuous in-hand motion since the die
-            // last rested (desk taps and nudges never reach the threshold).
-            g_reportFace = (uint8_t)candidateFace;
-            float conf255 = confidence * 255.0f;
-            if (conf255 > 255.0f) conf255 = 255.0f;
-            if (conf255 < 0.0f) conf255 = 0.0f;
-            g_reportConfidence = (uint8_t)conf255;
-            lastReportedFace = (uint8_t)candidateFace;
-
-            sendPacket(PKT_D12_EVENT, ACT_D12_FACE_UP);
-
-            // Require fresh in-hand motion before the next same-face report
-            motionTimeMs = 0;
-          } else {
-            Serial.println("[D12] Same face, brief tap - no report");
-            // Same-face without enough in-hand motion: forget the accumulated
-            // nudges so brief taps never stack up toward the threshold.
-            motionTimeMs = 0;
+          // While settling on a face, gently glide the glow down to a soft hold
+          if (inHandGlowActive && settledFor >= 150 && settledFor < FACE_SETTLE_MS) {
+            ledPwmSlewTo(0.18f, 0.10f);
+          } else if (inHandGlowActive && settledFor < 150) {
+            // Brief pauses in hand keep breathing smoothly without stepping
+            float phase = (float)(now - glowStartMs) * (2.0f * 3.14159265f / 1800.0f);
+            float wave = 0.5f - 0.5f * cosf(phase);
+            ledPwmSlewTo(0.14f + 0.44f * wave, 0.14f);
           }
 
-          lastActivityTime = millis();
-          return;
+          if (settledFor >= FACE_SETTLE_MS) {
+            // Face confirmed!
+            bool isNewFace = ((uint8_t)candidateFace != lastReportedFace);
+
+            Serial.printf("[D12] CONFIRMED: Face %d is UP (Match: %.1f%%, motion: %lu ms, %s)\n",
+              candidateFace, confidence * 100.0f, (unsigned long)motionTimeMs,
+              isNewFace ? "new face" : "same face");
+
+            if (isNewFace || motionTimeMs >= retriggerMs) {
+              // New faces always report so flips stay responsive. Same-face
+              // re-triggers require continuous in-hand motion since the die
+              // last rested (desk taps and nudges never reach the threshold).
+              g_reportFace = (uint8_t)candidateFace;
+              float conf255 = confidence * 255.0f;
+              if (conf255 > 255.0f) conf255 = 255.0f;
+              if (conf255 < 0.0f) conf255 = 0.0f;
+              g_reportConfidence = (uint8_t)conf255;
+              lastReportedFace = (uint8_t)candidateFace;
+
+              sendPacket(PKT_D12_EVENT, ACT_D12_FACE_UP);
+
+              // Require fresh in-hand motion before the next same-face report
+              motionTimeMs = 0;
+            } else {
+              Serial.println("[D12] Same face, brief tap - no report");
+              ledPwmFadeOut(150);
+              // Same-face without enough in-hand motion: forget the accumulated
+              // nudges so brief taps never stack up toward the threshold.
+              motionTimeMs = 0;
+            }
+
+            lastActivityTime = millis();
+            return;
+          }
         }
       } else {
         candidateFace = 0;
         stableFaceStart = millis();
+        if (inHandGlowActive) {
+          ledPwmSlewTo(0.14f, 0.08f);
+        }
       }
 
       // 3-SECOND STILLNESS SLEEP:
       // If resting motionless on an edge or tilted surface for 3s
       if (millis() - motionlessStart >= MOTIONLESS_SLEEP_MS) {
         Serial.println("[D12] Motionless for 3s (not flat on a face). No report.");
+        ledPwmFadeOut(200);
         // The die has clearly come to rest - forget any partial motion
         motionTimeMs = 0;
         lastActivityTime = millis();
@@ -865,6 +990,19 @@ void settleAndReport() {
       candidateFace = 0;
       stableFaceStart = millis();
       motionTimeMs += dt;
+
+      // Alive-in-hand soft breathing glow (only after IN_HAND_GLOW_MS so brief bumps stay dark)
+      if (motionTimeMs >= IN_HAND_GLOW_MS) {
+        if (!inHandGlowActive) {
+          inHandGlowActive = true;
+          glowStartMs = now;
+        }
+        // Smooth perceptual breath between 0.14 and 0.58 (~1.8s period, gamma-corrected 12-bit)
+        float phase = (float)(now - glowStartMs) * (2.0f * 3.14159265f / 1800.0f);
+        float wave = 0.5f - 0.5f * cosf(phase); // starts smoothly at 0
+        float target = 0.14f + 0.44f * wave;
+        ledPwmSlewTo(target, 0.14f);
+      }
     }
 
     delay(SAMPLE_INTERVAL_MS);
@@ -1005,7 +1143,7 @@ void sendPacket(uint8_t packetType, uint8_t action) {
 
     if (action != ACT_SYNC) {
       if (sent) {
-        triggerLed(100);
+        ledConfirmPulse();
       } else {
         ledBlink(2, 100);
       }
@@ -1312,9 +1450,9 @@ void goToSleepDice() {
     }
   } else {
     if (!imuFault) {
-      // Clear any latched any-motion interrupt so the wake pin doesn't stay high.
-      // Reading INT_STATUS clears a latched interrupt on the BMI160.
+      // Clear any latched interrupt so the wake pin doesn't stay high.
       for (int i = 0; i < 25; i++) {
+        writeReg(REG_CMD, 0xB1); // INT_RESET
         readReg(REG_INT_STATUS);
         delay(5);
         if (digitalRead(PIN_INT) == LOW) break;
@@ -1324,17 +1462,20 @@ void goToSleepDice() {
       // so we don't loop-wake, but only after confirming it is low.
       for (int i = 0; i < 25; i++) {
         if (digitalRead(PIN_INT) == LOW) break;
+        writeReg(REG_CMD, 0xB1); // INT_RESET
         readReg(REG_INT_STATUS);
         delay(5);
       }
       Serial.printf("[D12] INT pin level before sleep: %d\n", digitalRead(PIN_INT));
-      Serial.println("Going to sleep with motion wakeup (EXT1)");
+      Serial.println("Going to sleep with orientation/motion wakeup (EXT1)");
     } else {
       Serial.println("[D12] IMU fault - arming RESET-button wake only!");
     }
     Serial.flush();
   }
 
+  stopLedBreathing();
+  ledPwmEnd();
   pinMode(PIN_LED, INPUT);
   WiFi.mode(WIFI_OFF);
   btStop();
@@ -1379,6 +1520,9 @@ void setup() {
   // BMI160 setup
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);
   delay(50);
+  uint8_t wakeIntStatus = readReg(REG_INT_STATUS_0);
+  Serial.printf("[IMU] Wake INT_STATUS_0: 0x%02X (anym=%d orient=%d)\n",
+    wakeIntStatus, (wakeIntStatus >> 2) & 1, (wakeIntStatus >> 6) & 1);
   computeIdealDodecahedronVectors();
   if (!initBMI160()) {
     // No IMU = no motion wake possible. Blink a fault pattern so the problem
@@ -1419,17 +1563,16 @@ void setup() {
       // Handle reset button in main loop
     } else {
       // IMU INT1 wakes via EXT1 (ANY_HIGH, shared mask with the reset button)
+      // Stay dark on wake - LED only glows once real in-hand motion is detected.
       wakeupFromInt = true;
       motionTimeMs = 0;
-      Serial.println("Wakeup: BMI160 any-motion (EXT1)");
-      ledBlink(1, 40);  // Visible confirmation of wake without serial attached
+      Serial.println("Wakeup: BMI160 orient/motion (EXT1)");
     }
   } else if (wakeupReason == ESP_SLEEP_WAKEUP_EXT0) {
     // Legacy path: earlier builds armed the IMU INT via EXT0
     wakeupFromInt = true;
     motionTimeMs = 0;
-    Serial.println("Wakeup: BMI160 any-motion (EXT0)");
-    ledBlink(1, 40);
+    Serial.println("Wakeup: BMI160 orient/motion (EXT0)");
   } else {
     // Cold boot
     Serial.println("Cold boot");
@@ -1685,7 +1828,7 @@ void loop() {
     lastPollAx = ax; lastPollAy = ay; lastPollAz = az;
     lastPollValid = true;
 
-    if (gyroMag > GYRO_STILL_LIMIT || deltaAcc > ACC_JITTER_LIMIT) {
+    if (gyroMag > AWAKE_MOTION_GYRO || deltaAcc > AWAKE_MOTION_ACC) {
       Serial.println("[D12] Movement while awake - re-running settle");
       lastActivityTime = millis();
       settleAndReport();

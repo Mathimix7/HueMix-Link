@@ -106,6 +106,7 @@ class NetworkServer:
         # Gateway routing table: radio_mac -> {ip_address, wifi_mac, last_seen}
         self._gateway_table: Dict[str, Dict] = {}
         self._gateway_lock = threading.RLock()
+        self._last_hello_request_time: Dict[str, float] = {}
         
         # Delivery tracking: msg_id -> {light_mac, gateway_chain, attempt, timestamp}
         self._pending_deliveries: Dict[int, Dict] = {}
@@ -1460,17 +1461,33 @@ class NetworkServer:
         if pkt_type != PKT_PING:
             with self._gateway_lock:
                 for radio_mac, info in self._gateway_table.items():
-                    if info['wifi_mac'] == src_mac:
-                        device_manager.update_gateway(src_mac, radio_mac, sender_ip)
+                    if info['wifi_mac'] == src_mac or radio_mac == src_mac:
+                        old_ip = info.get('ip_address')
+                        if old_ip != sender_ip:
+                            logger.info(
+                                f"🌐 Gateway IP changed: {info['wifi_mac']} ({radio_mac}): "
+                                f"{old_ip} → {sender_ip}"
+                            )
+                            info['ip_address'] = sender_ip
+                        info['last_seen'] = datetime.now()
+                        device_manager.update_gateway(info['wifi_mac'], radio_mac, sender_ip)
                         break
                 else:
                     # Gateway not in routing table - check if it's paired but deleted from config
-                    if is_paired and pkt_type != PKT_HELLO:
+                    if (
+                        is_paired
+                        and pkt_type not in (PKT_HELLO, PKT_DELIVERY_RPT)
+                        and sender_ip != "SERIAL"
+                    ):
                         gateways = device_manager.get_all_gateways()
                         gateway_exists = any(gw.get('ip_address') == sender_ip for gw in gateways)
                         if not gateway_exists:
-                            logger.info(f"🌐 Paired gateway {src_mac} not in config, requesting HELLO...")
-                            self._send_pair_confirm(src_mac, sender_ip)
+                            now = time.monotonic()
+                            last_req = self._last_hello_request_time.get(sender_ip, 0.0)
+                            if now - last_req >= 30.0:
+                                self._last_hello_request_time[sender_ip] = now
+                                logger.info(f"🌐 Paired gateway {src_mac} not in config, requesting HELLO...")
+                                self._send_pair_confirm(src_mac, sender_ip)
 
         if self._plugin_manager:
             gateway_radio_mac = self._resolve_gateway_radio_mac_by_sender(sender_ip)

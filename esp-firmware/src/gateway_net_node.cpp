@@ -869,6 +869,10 @@ void loop() {
   if (currentWiFiStatus != lastWiFiStatus) {
     lastWiFiStatus = currentWiFiStatus;
     sendWiFiStatusToRadio(currentWiFiStatus);
+    if (currentWiFiStatus) {
+      Serial.printf("[NET] WiFi reconnected (IP: %s), sending HELLO...\n", WiFi.localIP().toString().c_str());
+      sendGatewayHello();
+    }
   }
   
   if (WiFi.status() != WL_CONNECTED) {

@@ -1382,7 +1382,10 @@ void handleSerialPacket(uint8_t* data, uint16_t len) {
     }
 
     uint8_t zeroMac[6] = {0};
-    if (memcmp(radioTx.targetMAC, zeroMac, 6) != 0) {
+    uint8_t myMac[6];
+    esp_read_mac(myMac, ESP_MAC_WIFI_STA);
+    if (memcmp(radioTx.targetMAC, zeroMac, 6) != 0 &&
+        memcmp(radioTx.targetMAC, myMac, 6) != 0) {
       ensureEspNowPeer(radioTx.targetMAC);
       lastMsgID = radioTx.msgID;
       memcpy(lastTargetMAC, radioTx.targetMAC, 6);

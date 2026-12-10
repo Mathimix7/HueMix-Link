@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Live Event Inspector - HueMix-Link{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pages/inspector.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <div class="mb-5">
+        <div class="flex items-center justify-between flex-wrap gap-3">
+            <div>
+                <div class="flex items-center gap-3 flex-wrap">
+                    <h1 class="text-3xl pb-0.5 font-bold bg-gradient-to-r from-teal-700 to-emerald-500 bg-clip-text text-transparent">
+                        Live Event Inspector
+                    </h1>
+                    <span id="connection-badge" class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                        <span id="connection-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
+                        <span id="connection-label">Connecting...</span>
+                    </span>
+                </div>
+                <p class="text-sm text-gray-500 mt-0.5">Real-time ESP-NOW events, automation decisions, and Hue updates</p>
+            </div>
+            <div class="flex items-center flex-wrap gap-2">
+                <a href="/" class="px-3.5 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center text-sm font-medium">
+                    <i class="fas fa-arrow-left mr-2"></i>Back to Home
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Timers & Live State (1-Row Grid + Expand Button) -->
+    <div id="active-state-panel" class="bg-white rounded-2xl shadow-sm border border-gray-200 mb-4 overflow-hidden">
+        <div class="px-4 py-2.5 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-stopwatch text-teal-600 text-xs"></i>
+                <span class="text-xs font-bold text-gray-700 uppercase tracking-wider">Active Timers & Live State</span>
+                <span id="automation-engine-pill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">Checking...</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="active-state-empty-hint" class="text-xs text-gray-400">No active timers, cooldowns, or preview locks</span>
+                <button id="timers-expand-btn" onclick="toggleTimersExpand()" class="hidden px-2.5 py-1 rounded-lg text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors inline-flex items-center gap-1.5">
+                    <span id="timers-expand-label">Show all</span>
+                    <i id="timers-expand-icon" class="fas fa-chevron-down text-[10px]"></i>
+                </button>
+            </div>
+        </div>
+        <div id="active-state-body" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3">
+            <!-- populated dynamically -->
+        </div>
+    </div>
+
+    <!-- Unified Inspector Card (Toolbar + Clean Event List) -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+        <!-- Toolbar -->
+        <div class="p-4 border-b border-gray-200 bg-gray-50/60 space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <!-- View Toggle -->
+                <div class="inline-flex rounded-lg overflow-hidden border border-gray-300 bg-white">
+                    <button id="view-traces-btn" onclick="setViewMode('traces')" class="px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors bg-teal-600 text-white">
+                        <i class="fas fa-stream mr-1.5"></i>Traces
+                    </button>
+                    <button id="view-timeline-btn" onclick="setViewMode('timeline')" class="px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-list mr-1.5"></i>Timeline
+                    </button>
+                </div>
+
+                <!-- Search -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+                    <input id="search-input" oninput="renderEvents()" type="text" placeholder="Filter by device, room, MAC, reason..."
+                           class="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:border-transparent">
+                </div>
+
+                <!-- Outcome Select -->
+                <select id="outcome-filter" onchange="renderEvents()" class="px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-700 focus:ring-2 focus:ring-teal-500">
+                    <option value="all">All Outcomes</option>
+                    <option value="executed">Executed</option>
+                    <option value="skipped">Skipped</option>
+                    <option value="issues">Warnings & Errors</option>
+                    <option value="info">Info Only</option>
+                </select>
+            </div>
+
+            <!-- Category Chips -->
+            <div id="category-chips" class="flex flex-wrap items-center gap-1.5">
+                <button data-cat="all" onclick="setCategoryFilter('all')" class="inspector-chip active px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">All</button>
+                <button data-cat="device" onclick="setCategoryFilter('device')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Device</button>
+                <button data-cat="automation" onclick="setCategoryFilter('automation')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Automation</button>
+                <button data-cat="hue" onclick="setCategoryFilter('hue')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Hue</button>
+                <button data-cat="lightstrip" onclick="setCategoryFilter('lightstrip')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Lightstrip</button>
+                <button data-cat="security" onclick="setCategoryFilter('security')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Security</button>
+                <button data-cat="system" onclick="setCategoryFilter('system')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">System</button>
+            </div>
+        </div>
+
+        <!-- Event Feed List -->
+        <div id="events-container" class="divide-y divide-gray-100">
+            <!-- populated by JS -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden text-center py-16 px-4">
+            <i class="fas fa-wave-square text-4xl text-gray-300 mb-3"></i>
+            <p class="text-base font-medium text-gray-600">Waiting for events...</p>
+            <p class="text-sm text-gray-400 mt-1">Trigger a button, motion sensor, door sensor, D12 dice, or Hue scene to inspect it live.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pages/inspector.js') }}"></script>
+{% endblock %}

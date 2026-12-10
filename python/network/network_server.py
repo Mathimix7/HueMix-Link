@@ -19,6 +19,7 @@ from services.config_change_notifier import config_notifier
 from services.home_id_manager import home_id_manager
 from services.ota_manager import ota_manager, OTAState
 from services.hue_service import hue_service
+from services.event_inspector import event_inspector
 from constants import (
     DEFAULT_UDP_IP, DEFAULT_UDP_PORT, DEFAULT_GATEWAY_PORT,
     PKT_HELLO, PKT_BTN_EVENT, PKT_DELIVERY_RPT, PKT_GW_LIST_UPD, PKT_PING, PKT_PING_DEVICE, PKT_MOTION_EVENT, PKT_DOOR_EVENT, PKT_D12_EVENT,
@@ -1437,6 +1438,17 @@ class NetworkServer:
                     f"SECURITY: Rejected replayed/out-of-order v2 packet from {src_mac} "
                     f"counter={packet['counter']}"
                 )
+                event_inspector.emit(
+                    'security',
+                    'replay_rejected',
+                    f"Rejected replayed/out-of-order v2 packet from {src_mac}",
+                    outcome='warning',
+                    device_mac=src_mac,
+                    gateway=sender_ip,
+                    protocol='v2',
+                    reason=f"Replay counter rejected (counter={packet['counter']})",
+                    details={'pkt_type': hex(pkt_type), 'counter': packet['counter']},
+                )
                 return
 
         # Security Phase 0a: drop any non-HELLO packet from an unpaired or unknown source
@@ -1455,6 +1467,17 @@ class NetworkServer:
                     logger.warning(
                         f"SECURITY: Dropped non-HELLO packet type={pkt_type:#x} from "
                         f"unpaired/unknown source {src_mac} (is_paired={is_paired})"
+                    )
+                    event_inspector.emit(
+                        'security',
+                        'unpaired_dropped',
+                        f"Dropped packet {pkt_type:#x} from unpaired/unknown {src_mac}",
+                        outcome='warning',
+                        device_mac=src_mac,
+                        gateway=sender_ip,
+                        protocol='v2' if proto_ver == PROTO_VERSION_V2 else 'v1',
+                        reason=f"Source is unpaired or unknown (is_paired={is_paired})",
+                        details={'pkt_type': hex(pkt_type), 'is_paired': is_paired},
                     )
                     return
         
@@ -1503,21 +1526,34 @@ class NetworkServer:
                 'gateway_radio_mac': gateway_radio_mac,
             })
                 
+        # Stash current packet metadata for inspector instrumentation
+        self._last_pkt_meta = {
+            'protocol': 'v2' if proto_ver == PROTO_VERSION_V2 else 'v1',
+            'msg_id': packet.get('msg_id'),
+            'counter': packet.get('counter') if proto_ver == PROTO_VERSION_V2 else None,
+            'rssi': packet.get('rssi'),
+            'payload_hex': payload.hex() if isinstance(payload, (bytes, bytearray)) else None,
+        }
+
         # Handle packet by type
         if pkt_type == PKT_HELLO:
             self._handle_hello(src_mac, payload, sender_ip, is_paired)
         
         elif pkt_type == PKT_BTN_EVENT:
-            self._handle_button_event(src_mac, payload, sender_ip)
+            with event_inspector.trace():
+                self._handle_button_event(src_mac, payload, sender_ip)
         
         elif pkt_type == PKT_MOTION_EVENT:
-            self._handle_motion_event(src_mac, payload, sender_ip)
+            with event_inspector.trace():
+                self._handle_motion_event(src_mac, payload, sender_ip)
 
         elif pkt_type == PKT_DOOR_EVENT:
-            self._handle_door_event(src_mac, payload, sender_ip)
+            with event_inspector.trace():
+                self._handle_door_event(src_mac, payload, sender_ip)
 
         elif pkt_type == PKT_D12_EVENT:
-            self._handle_d12_event(src_mac, payload, sender_ip)
+            with event_inspector.trace():
+                self._handle_d12_event(src_mac, payload, sender_ip)
 
         elif pkt_type == PKT_DELIVERY_RPT:
             self._handle_delivery_report(payload, sender_ip)
@@ -2579,6 +2615,35 @@ class NetworkServer:
                 button_count=button_count
             )
         
+        # Emit inspector event before invoking automation engine
+        pkt_meta = getattr(self, '_last_pkt_meta', {}) or {}
+        btn_obj = button or device_manager.get_button_by_mac(button_mac) or {}
+        btn_name = btn_obj.get('name') or (f"Remote {button_mac[-8:]}" if is_remote else f"Button {button_mac[-8:]}")
+        summary = f"{btn_name} (btn {button_index}) -> {action_str}" if is_remote else f"{btn_name} -> {action_str}"
+        event_inspector.emit(
+            'device',
+            'remote_event' if is_remote else 'button_event',
+            summary,
+            outcome='info',
+            device_name=btn_name,
+            device_mac=button_mac,
+            device_type='remote' if is_remote else 'button',
+            gateway=sender_ip,
+            protocol=pkt_meta.get('protocol'),
+            metrics={
+                'battery_mv': battery_mv,
+                'rssi': pkt_meta.get('rssi'),
+            },
+            details={
+                'action': action_str,
+                'button_index': button_index if is_remote else None,
+                'gateway_radio_mac': gateway_radio_mac,
+                'msg_id': pkt_meta.get('msg_id'),
+                'counter': pkt_meta.get('counter'),
+                'payload_hex': pkt_meta.get('payload_hex'),
+            },
+        )
+
         # Call event handler
         if self._button_event_handler:
             self._button_event_handler(button_mac, action, 0, button_index=button_index)
@@ -2685,6 +2750,34 @@ class NetworkServer:
                 
                 break
         
+        # Emit inspector event before invoking automation engine
+        pkt_meta = getattr(self, '_last_pkt_meta', {}) or {}
+        sensor_obj = sensor or device_manager.get_motion_sensor_by_mac(sensor_mac) or {}
+        sensor_name = sensor_obj.get('name') or f"Motion Sensor {sensor_mac[-8:]}"
+        event_inspector.emit(
+            'device',
+            'motion_event',
+            f"{sensor_name} -> {action_str}",
+            outcome='info',
+            device_name=sensor_name,
+            device_mac=sensor_mac,
+            device_type='motion',
+            gateway=sender_ip,
+            protocol=pkt_meta.get('protocol'),
+            metrics={
+                'battery_mv': battery_mv,
+                'light_level': light_level,
+                'rssi': pkt_meta.get('rssi'),
+            },
+            details={
+                'action': action_str,
+                'gateway_radio_mac': gateway_radio_mac,
+                'msg_id': pkt_meta.get('msg_id'),
+                'counter': pkt_meta.get('counter'),
+                'payload_hex': pkt_meta.get('payload_hex'),
+            },
+        )
+
         # Call event handler
         if self._motion_event_handler:
             self._motion_event_handler(sensor_mac, action, light_level, battery_mv)
@@ -2742,6 +2835,34 @@ class NetworkServer:
             platform=platform,
             battery_type=battery_type,
             action=action
+        )
+
+        # Emit inspector event before invoking automation engine
+        pkt_meta = getattr(self, '_last_pkt_meta', {}) or {}
+        door_obj = sensor or device_manager.get_door_sensor_by_mac(sensor_mac) or {}
+        door_name = door_obj.get('name') or f"Door Sensor {sensor_mac[-8:]}"
+        event_inspector.emit(
+            'device',
+            'door_event',
+            f"{door_name} -> {action_str}",
+            outcome='info',
+            device_name=door_name,
+            device_mac=sensor_mac,
+            device_type='door',
+            gateway=sender_ip,
+            protocol=pkt_meta.get('protocol'),
+            metrics={
+                'battery_mv': battery_mv,
+                'light_level': light_level,
+                'rssi': pkt_meta.get('rssi'),
+            },
+            details={
+                'action': action_str,
+                'gateway_radio_mac': gateway_radio_mac,
+                'msg_id': pkt_meta.get('msg_id'),
+                'counter': pkt_meta.get('counter'),
+                'payload_hex': pkt_meta.get('payload_hex'),
+            },
         )
 
         # Call event handler
@@ -2802,6 +2923,37 @@ class NetworkServer:
             action=action,
             face=face,
             confidence=confidence
+        )
+
+        # Emit inspector event before invoking automation engine
+        pkt_meta = getattr(self, '_last_pkt_meta', {}) or {}
+        d12_obj = device or device_manager.get_d12_by_mac(device_mac) or {}
+        d12_name = d12_obj.get('name') or f"D12 Dice {device_mac[-8:]}"
+        summary = f"{d12_name} -> {action_str} (Face {face})" if face is not None else f"{d12_name} -> {action_str}"
+        event_inspector.emit(
+            'device',
+            'd12_event',
+            summary,
+            outcome='info',
+            device_name=d12_name,
+            device_mac=device_mac,
+            device_type='d12',
+            gateway=sender_ip,
+            protocol=pkt_meta.get('protocol'),
+            metrics={
+                'battery_mv': battery_mv,
+                'confidence': confidence,
+                'rssi': pkt_meta.get('rssi'),
+            },
+            details={
+                'action': action_str,
+                'face': face,
+                'confidence': confidence,
+                'gateway_radio_mac': gateway_radio_mac,
+                'msg_id': pkt_meta.get('msg_id'),
+                'counter': pkt_meta.get('counter'),
+                'payload_hex': pkt_meta.get('payload_hex'),
+            },
         )
 
         # Call event handler
@@ -2944,6 +3096,16 @@ class NetworkServer:
         
         status_str = "✅ Delivered" if success else "❌ Failed"
         logger.info(f"📡 Report msgID={msg_id}: {target_mac} -> {status_str} (via {sender_ip})")
+        
+        event_inspector.emit(
+            'system',
+            'delivery_report',
+            f"Delivery to {target_mac}: {'ACK' if success else 'FAILED'} (msgID={msg_id})",
+            outcome='executed' if success else 'warning',
+            device_mac=target_mac,
+            gateway=sender_ip,
+            details={'msg_id': msg_id, 'success': success},
+        )
         
         # Update pending delivery
         with self._delivery_lock:

@@ -1,0 +1,284 @@
+"""Live Event & Automation Inspector service.
+
+Provides a lightweight, thread-safe in-memory ring buffer, causal trace
+correlation via thread-local context, and non-blocking pub/sub queues for
+Server-Sent Events (SSE) streaming to the web UI.
+"""
+from collections import deque
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import logging
+import queue
+import threading
+import time
+import uuid
+from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_MAX_EVENTS = 1000
+MAX_SSE_SUBSCRIBERS = 4
+SUBSCRIBER_QUEUE_SIZE = 256
+
+VALID_CATEGORIES = {
+    'device',
+    'automation',
+    'hue',
+    'lightstrip',
+    'security',
+    'system',
+    'plugin',
+}
+
+VALID_OUTCOMES = {
+    'info',
+    'executed',
+    'skipped',
+    'warning',
+    'error',
+}
+
+
+class EventInspector:
+    """Thread-safe event collector and broadcaster for live diagnostics."""
+
+    def __init__(self, max_events: int = DEFAULT_MAX_EVENTS):
+        self._max_events = max_events
+        self._events: deque = deque(maxlen=max_events)
+        self._lock = threading.Lock()
+        self._next_id = 1
+        self._total_emitted = 0
+        self._category_counts: Dict[str, int] = {cat: 0 for cat in VALID_CATEGORIES}
+        self._outcome_counts: Dict[str, int] = {out: 0 for out in VALID_OUTCOMES}
+
+        # SSE subscribers: sub_id -> Queue
+        self._subscribers: Dict[str, queue.Queue] = {}
+        self._sub_lock = threading.Lock()
+
+        # Thread-local trace context: stack of (trace_id, start_monotonic)
+        self._trace_local = threading.local()
+
+    def _get_trace_stack(self) -> List[Tuple[str, float]]:
+        stack = getattr(self._trace_local, 'stack', None)
+        if stack is None:
+            stack = []
+            self._trace_local.stack = stack
+        return stack
+
+    def current_trace_id(self) -> Optional[str]:
+        """Return the active trace_id for the current thread, if any."""
+        stack = self._get_trace_stack()
+        return stack[-1][0] if stack else None
+
+    def current_trace_start(self) -> Optional[float]:
+        """Return the monotonic start time of the active trace, if any."""
+        stack = self._get_trace_stack()
+        return stack[-1][1] if stack else None
+
+    @contextmanager
+    def trace(self, trace_id: Optional[str] = None, start_monotonic: Optional[float] = None):
+        """Context manager that correlates all emitted events in this thread under one trace_id."""
+        tid = trace_id or f"tr_{uuid.uuid4().hex[:8]}"
+        start_ts = start_monotonic if start_monotonic is not None else time.monotonic()
+        stack = self._get_trace_stack()
+        stack.append((tid, start_ts))
+        try:
+            yield tid
+        finally:
+            if stack:
+                stack.pop()
+
+    def emit(
+        self,
+        category: str,
+        event_type: str,
+        summary: str,
+        *,
+        outcome: str = 'info',
+        device_name: Optional[str] = None,
+        device_mac: Optional[str] = None,
+        device_type: Optional[str] = None,
+        target_name: Optional[str] = None,
+        target_id: Optional[str] = None,
+        target_type: Optional[str] = None,
+        gateway: Optional[str] = None,
+        protocol: Optional[str] = None,
+        metrics: Optional[Dict[str, Any]] = None,
+        reason: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None,
+        trace_id: Optional[str] = None,
+        trace_start: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Record an event into the ring buffer and fan out to SSE subscribers."""
+        cat = category if category in VALID_CATEGORIES else 'system'
+        out = outcome if outcome in VALID_OUTCOMES else 'info'
+
+        now_dt = datetime.now(timezone.utc)
+        now_mono = time.monotonic()
+
+        active_trace_id = trace_id or self.current_trace_id()
+        active_start = trace_start if trace_start is not None else self.current_trace_start()
+        elapsed_ms = None
+        if active_trace_id and active_start is not None:
+            elapsed_ms = round(max(0.0, (now_mono - active_start) * 1000.0), 1)
+
+        event: Dict[str, Any] = {
+            'id': 0,  # filled under lock
+            'ts': now_dt.isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
+            'epoch_ms': int(now_dt.timestamp() * 1000),
+            'trace_id': active_trace_id,
+            'elapsed_ms': elapsed_ms,
+            'category': cat,
+            'event_type': event_type,
+            'outcome': out,
+            'summary': summary,
+        }
+
+        if device_name is not None:
+            event['device_name'] = device_name
+        if device_mac is not None:
+            event['device_mac'] = device_mac
+        if device_type is not None:
+            event['device_type'] = device_type
+        if target_name is not None:
+            event['target_name'] = target_name
+        if target_id is not None:
+            event['target_id'] = target_id
+        if target_type is not None:
+            event['target_type'] = target_type
+        if gateway is not None:
+            event['gateway'] = gateway
+        if protocol is not None:
+            event['protocol'] = protocol
+        if metrics:
+            # Strip None values to keep payloads compact
+            clean_metrics = {k: v for k, v in metrics.items() if v is not None}
+            if clean_metrics:
+                event['metrics'] = clean_metrics
+        if reason is not None:
+            event['reason'] = reason
+        if details:
+            event['details'] = details
+
+        with self._lock:
+            event['id'] = self._next_id
+            self._next_id += 1
+            self._total_emitted += 1
+            self._category_counts[cat] = self._category_counts.get(cat, 0) + 1
+            self._outcome_counts[out] = self._outcome_counts.get(out, 0) + 1
+            self._events.append(event)
+
+        self._broadcast(event)
+        return event
+
+    def _broadcast(self, event: Dict[str, Any]) -> None:
+        with self._sub_lock:
+            queues = list(self._subscribers.values())
+        for q in queues:
+            try:
+                q.put_nowait(event)
+            except queue.Full:
+                try:
+                    q.get_nowait()
+                except queue.Empty:
+                    pass
+                try:
+                    q.put_nowait(event)
+                except queue.Full:
+                    pass
+
+    def subscribe(self) -> Optional[Tuple[str, queue.Queue]]:
+        """Register an SSE subscriber. Returns None if max client cap is reached."""
+        with self._sub_lock:
+            if len(self._subscribers) >= MAX_SSE_SUBSCRIBERS:
+                return None
+            sub_id = uuid.uuid4().hex
+            q: queue.Queue = queue.Queue(maxsize=SUBSCRIBER_QUEUE_SIZE)
+            self._subscribers[sub_id] = q
+            return sub_id, q
+
+    def unsubscribe(self, sub_id: str) -> None:
+        with self._sub_lock:
+            self._subscribers.pop(sub_id, None)
+
+    def get_events(
+        self,
+        after_id: int = 0,
+        limit: int = 200,
+        category: Optional[str] = None,
+        outcome: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        """Return matching events (oldest-to-newest) and the latest event ID."""
+        limit = max(1, min(int(limit or 200), self._max_events))
+        cat_filter = category.strip().lower() if category else None
+        out_filter = outcome.strip().lower() if outcome else None
+        search_lower = search.strip().lower() if search else None
+
+        with self._lock:
+            latest_id = self._next_id - 1
+            snapshot = list(self._events)
+
+        results: List[Dict[str, Any]] = []
+        for ev in snapshot:
+            if ev['id'] <= after_id:
+                continue
+            if cat_filter and cat_filter != 'all' and ev['category'] != cat_filter:
+                continue
+            if out_filter and out_filter != 'all':
+                if out_filter == 'issues':
+                    if ev['outcome'] not in ('warning', 'error'):
+                        continue
+                elif ev['outcome'] != out_filter:
+                    continue
+            if search_lower:
+                haystack = ' '.join(
+                    str(v) for v in (
+                        ev.get('summary', ''),
+                        ev.get('device_name', ''),
+                        ev.get('device_mac', ''),
+                        ev.get('target_name', ''),
+                        ev.get('reason', ''),
+                        ev.get('event_type', ''),
+                        ev.get('trace_id', ''),
+                        ev.get('gateway', ''),
+                    ) if v
+                ).lower()
+                if search_lower not in haystack:
+                    continue
+            results.append(ev)
+
+        if len(results) > limit:
+            results = results[-limit:]
+
+        return results, latest_id
+
+    def get_stats(self) -> Dict[str, Any]:
+        with self._lock:
+            buffered = len(self._events)
+            latest_id = self._next_id - 1
+            total = self._total_emitted
+            cats = dict(self._category_counts)
+            outs = dict(self._outcome_counts)
+        with self._sub_lock:
+            sse_clients = len(self._subscribers)
+        return {
+            'total_emitted': total,
+            'buffered': buffered,
+            'max_events': self._max_events,
+            'latest_id': latest_id,
+            'sse_clients': sse_clients,
+            'max_sse_clients': MAX_SSE_SUBSCRIBERS,
+            'by_category': cats,
+            'by_outcome': outs,
+        }
+
+    def clear(self) -> None:
+        with self._lock:
+            self._events.clear()
+            self._category_counts = {cat: 0 for cat in VALID_CATEGORIES}
+            self._outcome_counts = {out: 0 for out in VALID_OUTCOMES}
+
+
+# Global singleton instance
+event_inspector = EventInspector()

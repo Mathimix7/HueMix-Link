@@ -32,6 +32,7 @@ from controllers.hue_controller import Hue
 from controllers.color_controller import color_controller
 from services.hue_state_manager import hue_state_manager
 from services.data_manager import data_manager
+from services.event_inspector import event_inspector
 from .device_manager import device_manager
 from .network_server import NetworkServer
 from datetime import datetime
@@ -184,10 +185,30 @@ class AutomationEngine:
         button = device_manager.get_button_by_mac(button_mac)
         if not button:
             logger.warning(f"Unknown button: {button_mac}")
+            event_inspector.emit(
+                'automation',
+                'button_skipped',
+                f"Ignored button {button_mac}: unknown device",
+                outcome='skipped',
+                device_mac=button_mac,
+                device_type='button',
+                reason='Device not found in buttons config',
+            )
             return
         
+        btn_name = button.get('name', button_mac)
         if not button.get('configured', False):
             logger.info(f"Button {button_mac} not configured yet")
+            event_inspector.emit(
+                'automation',
+                'button_skipped',
+                f"Ignored {btn_name}: not configured",
+                outcome='skipped',
+                device_name=btn_name,
+                device_mac=button_mac,
+                device_type='remote' if (button_index is not None and button_index >= 0) else 'button',
+                reason='Button has not been configured yet',
+            )
             return
         
         config = button.get('config', {})
@@ -201,6 +222,16 @@ class AutomationEngine:
         
         if not target_id:
             logger.warning(f"Button {button_mac} has no room or zone configured")
+            event_inspector.emit(
+                'automation',
+                'button_skipped',
+                f"Ignored {btn_name}: no room or zone assigned",
+                outcome='skipped',
+                device_name=btn_name,
+                device_mac=button_mac,
+                device_type='button',
+                reason='No room or zone configured',
+            )
             return
         
         # Handle by action type
@@ -630,7 +661,38 @@ class AutomationEngine:
         payload = {
             'recall': {'action': 'active'}
         }
-        self.hue.set_scene(scene_id, payload)
+        group_name = self._resolve_group_name(group_id, target_type)
+        scene_name = self._resolve_scene_name(scene_id)
+        t0 = time.monotonic()
+        try:
+            self.hue.set_scene(scene_id, payload)
+        except Exception as e:
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            event_inspector.emit(
+                'hue',
+                'scene_activate_error',
+                f"Failed to activate scene '{scene_name}' in {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                metrics={'latency_ms': latency_ms},
+                reason=str(e),
+                details={'scene_id': scene_id, 'scene_name': scene_name, 'source': source},
+            )
+            raise
+        latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        event_inspector.emit(
+            'hue',
+            'scene_activated',
+            f"Activated scene '{scene_name}' in {group_name} ({latency_ms} ms)",
+            outcome='executed',
+            target_name=group_name,
+            target_id=group_id,
+            target_type=target_type,
+            metrics={'latency_ms': latency_ms},
+            details={'scene_id': scene_id, 'scene_name': scene_name, 'source': source},
+        )
         
 
         group_state = self._get_group_state(group_id, target_type)
@@ -717,7 +779,37 @@ class AutomationEngine:
             return
 
         payload = {'on': {'on': False}}
-        self.hue._put_resource('grouped_light', grouped_light_id, payload)
+        group_name = self._resolve_group_name(group_id, target_type)
+        t0 = time.monotonic()
+        try:
+            self.hue._put_resource('grouped_light', grouped_light_id, payload)
+        except Exception as e:
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            event_inspector.emit(
+                'hue',
+                'group_off_error',
+                f"Failed to turn off {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                metrics={'latency_ms': latency_ms},
+                reason=str(e),
+                details={'grouped_light_id': grouped_light_id, 'source': source},
+            )
+            raise
+        latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        event_inspector.emit(
+            'hue',
+            'group_turned_off',
+            f"Turned off {group_name} ({latency_ms} ms)",
+            outcome='executed',
+            target_name=group_name,
+            target_id=group_id,
+            target_type=target_type,
+            metrics={'latency_ms': latency_ms},
+            details={'grouped_light_id': grouped_light_id, 'source': source},
+        )
 
         # Update state manager
         old_scene_id = group_state.get('current_scene_id') if group_state else None
@@ -744,7 +836,37 @@ class AutomationEngine:
             return
 
         payload = {'on': {'on': True}}
-        self.hue._put_resource('grouped_light', grouped_light_id, payload)
+        group_name = self._resolve_group_name(group_id, target_type)
+        t0 = time.monotonic()
+        try:
+            self.hue._put_resource('grouped_light', grouped_light_id, payload)
+        except Exception as e:
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            event_inspector.emit(
+                'hue',
+                'group_on_error',
+                f"Failed to turn on {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                metrics={'latency_ms': latency_ms},
+                reason=str(e),
+                details={'grouped_light_id': grouped_light_id, 'source': source},
+            )
+            raise
+        latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        event_inspector.emit(
+            'hue',
+            'group_turned_on',
+            f"Turned on {group_name} ({latency_ms} ms)",
+            outcome='executed',
+            target_name=group_name,
+            target_id=group_id,
+            target_type=target_type,
+            metrics={'latency_ms': latency_ms},
+            details={'grouped_light_id': grouped_light_id, 'source': source},
+        )
         
         logger.info(f"Turned on {target_type} {group_id}")
     
@@ -888,20 +1010,52 @@ class AutomationEngine:
         
         if not sensor:
             logger.debug(f"Motion detected but sensor {sensor_mac} not configured")
+            event_inspector.emit(
+                'automation',
+                'motion_skipped',
+                f"Motion ignored ({sensor_mac}): sensor not configured",
+                outcome='skipped',
+                device_mac=sensor_mac,
+                device_type='motion',
+                reason='Sensor not found in motion_sensors config',
+            )
             return
         
+        sensor_name = sensor.get('name', sensor_mac)
         config = sensor.get('config', {})
         
         # Check if sensor is enabled
         if not config.get('enabled', True):
             logger.debug(f"Motion sensor {sensor_mac} is disabled, ignoring event")
+            event_inspector.emit(
+                'automation',
+                'motion_skipped',
+                f"Motion ignored ({sensor_name}): sensor disabled",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='motion',
+                reason='Sensor is disabled in configuration',
+            )
             return
         
         # Get target (room or zone) from config (needed for timer check)
         target_id, target_type = self._get_target(config)
         if not target_id:
             logger.debug(f"Motion sensor {sensor_mac} has no room or zone assigned")
+            event_inspector.emit(
+                'automation',
+                'motion_skipped',
+                f"Motion ignored ({sensor_name}): no room or zone assigned",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='motion',
+                reason='No room or zone assigned',
+            )
             return
+        
+        target_name = self._resolve_group_name(target_id, target_type)
         
         # Check if lights were manually turned off recently (within last 10 seconds)
         # Send one-time sleep command to prevent sensor from wasting its cooldown period
@@ -912,6 +1066,20 @@ class AutomationEngine:
                     # Calculate remaining sleep time (round up to nearest second)
                     remaining_seconds = int(10.0 - time_since_manual_off) + 1
                     logger.info(f"Motion sensor {sensor_mac}: lights manually turned off {time_since_manual_off:.1f}s ago, sending sleep command for {remaining_seconds}s")
+                    event_inspector.emit(
+                        'automation',
+                        'motion_skipped',
+                        f"Motion suppressed ({sensor_name}): manual-off cooldown ({remaining_seconds}s left)",
+                        outcome='skipped',
+                        device_name=sensor_name,
+                        device_mac=sensor_mac,
+                        device_type='motion',
+                        target_name=target_name,
+                        target_id=target_id,
+                        target_type=target_type,
+                        reason=f"Lights were manually turned off {time_since_manual_off:.1f}s ago; sent {remaining_seconds}s sleep command",
+                        details={'remaining_seconds': remaining_seconds},
+                    )
                     
                     # Send one-time sleep command to the sensor
                     if self.network_server:
@@ -936,6 +1104,20 @@ class AutomationEngine:
                 logger.debug(f"Motion sensor {sensor_mac} light level too high ({light_level} > {light_sensitivity}), but restarting existing timer")
             else:
                 logger.debug(f"Motion sensor {sensor_mac} light level too high ({light_level} > {light_sensitivity})")
+                event_inspector.emit(
+                    'automation',
+                    'motion_skipped',
+                    f"Motion ignored ({sensor_name}): too bright ({light_level} > {light_sensitivity})",
+                    outcome='skipped',
+                    device_name=sensor_name,
+                    device_mac=sensor_mac,
+                    device_type='motion',
+                    target_name=target_name,
+                    target_id=target_id,
+                    target_type=target_type,
+                    metrics={'light_level': light_level},
+                    reason=f"Ambient light level {light_level} exceeds sensitivity threshold {light_sensitivity}",
+                )
                 return
         
         # Find current time slot
@@ -944,6 +1126,19 @@ class AutomationEngine:
         
         if not current_slot:
             logger.debug(f"Motion sensor {sensor_mac} has no matching time slot")
+            event_inspector.emit(
+                'automation',
+                'motion_skipped',
+                f"Motion ignored ({sensor_name}): outside configured time slots",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='motion',
+                target_name=target_name,
+                target_id=target_id,
+                target_type=target_type,
+                reason='Current time does not match any configured time slot',
+            )
             return
         
         # Check "Do Not Disturb" mode
@@ -955,6 +1150,19 @@ class AutomationEngine:
                     logger.debug(f"Motion sensor {sensor_mac} DND mode: lights already on, but restarting existing timer")
                 else:
                     logger.debug(f"Motion sensor {sensor_mac} DND mode: lights already on, ignoring")
+                    event_inspector.emit(
+                        'automation',
+                        'motion_skipped',
+                        f"Motion ignored ({sensor_name}): Do Not Disturb (lights already on)",
+                        outcome='skipped',
+                        device_name=sensor_name,
+                        device_mac=sensor_mac,
+                        device_type='motion',
+                        target_name=target_name,
+                        target_id=target_id,
+                        target_type=target_type,
+                        reason='Do Not Disturb is enabled on this time slot and lights are already on',
+                    )
                     return
         
         # Execute motion action
@@ -998,9 +1206,11 @@ class AutomationEngine:
                         if not action_executed:
                             logger.debug(f"Restarting existing timer for {sensor_mac} due to continued motion")
                 
-                # Store target for timer cancellation
+                # Store target for timer cancellation & inspector state
                 self._motion_states[sensor_mac]['target_id'] = target_id
                 self._motion_states[sensor_mac]['target_type'] = target_type
+                self._motion_states[sensor_mac]['target_name'] = target_name
+                self._motion_states[sensor_mac]['sensor_name'] = sensor_name
                 self._motion_states[sensor_mac]['last_motion_activity_time'] = time.time()
                 
                 # Schedule after action
@@ -1008,6 +1218,9 @@ class AutomationEngine:
                 after_action = current_slot.get('after_action', 'off')
                 
                 if after_action != 'nothing' and after_duration > 0:
+                    self._motion_states[sensor_mac]['after_action'] = after_action
+                    self._motion_states[sensor_mac]['after_duration'] = after_duration
+                    self._motion_states[sensor_mac]['after_expires_at'] = time.time() + after_duration
                     # For OFF actions, always use a dim warning with dynamic lead time.
                     use_dim_warning = (after_action == 'off' and after_duration > 5)
                     
@@ -1046,6 +1259,24 @@ class AutomationEngine:
                             logger.debug(f"Scheduled after action for {sensor_mac} in {after_duration}s")
                         else:
                             logger.debug(f"Restarted after action timer for {sensor_mac} ({after_duration}s)")
+                    verb = "Scheduled" if action_executed else "Extended"
+                    event_inspector.emit(
+                        'automation',
+                        'motion_timer_set',
+                        f"{verb} motion timer for {target_name}: '{after_action}' in {after_duration}s",
+                        outcome='executed',
+                        device_name=sensor_name,
+                        device_mac=sensor_mac,
+                        device_type='motion',
+                        target_name=target_name,
+                        target_id=target_id,
+                        target_type=target_type,
+                        details={
+                            'after_action': after_action,
+                            'duration_seconds': after_duration,
+                            'extended': not action_executed,
+                        },
+                    )
 
     # ===== Door Sensor Event Handling =====
 
@@ -1071,17 +1302,49 @@ class AutomationEngine:
 
         if not sensor:
             logger.debug(f"Door event ignored: sensor {sensor_mac} not configured")
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door event ignored ({sensor_mac}): sensor not configured",
+                outcome='skipped',
+                device_mac=sensor_mac,
+                device_type='door',
+                reason='Sensor not found in door_sensors config',
+            )
             return
 
+        sensor_name = sensor.get('name', sensor_mac)
         config = sensor.get('config', {})
         if not config.get('enabled', True):
             logger.debug(f"Door sensor {sensor_mac} is disabled, ignoring event")
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door event ignored ({sensor_name}): sensor disabled",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='door',
+                reason='Sensor is disabled in configuration',
+            )
             return
 
         target_id, target_type = self._get_target(config)
         if not target_id:
             logger.debug(f"Door sensor {sensor_mac} has no room or zone assigned")
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door event ignored ({sensor_name}): no room or zone assigned",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='door',
+                reason='No room or zone assigned',
+            )
             return
+
+        target_name = self._resolve_group_name(target_id, target_type)
 
         if action == ACT_DOOR_OPENED:
             self._cancel_pending_door_close_timer(sensor_mac, reason='door opened')
@@ -1099,6 +1362,19 @@ class AutomationEngine:
         current_slot = self._get_current_time_slot(config.get('time_slots', []))
         if not current_slot:
             logger.debug(f"Door sensor {sensor_mac} has no matching time slot")
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door event ignored ({sensor_name}): outside configured time slots",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='door',
+                target_name=target_name,
+                target_id=target_id,
+                target_type=target_type,
+                reason='Current time does not match any configured time slot',
+            )
             return
 
         if action == ACT_DOOR_OPENED:
@@ -1119,6 +1395,19 @@ class AutomationEngine:
 
         if door_action == 'nothing':
             logger.debug(f"Door sensor {sensor_mac} event {event_name}: slot action is 'nothing'")
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door {event_name} ({sensor_name}): slot action is 'nothing'",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='door',
+                target_name=target_name,
+                target_id=target_id,
+                target_type=target_type,
+                reason=f"Configured {action_key} is 'nothing'",
+            )
             return
 
         scene_id = current_slot.get(scene_key) if door_action == 'scene' else None
@@ -1128,6 +1417,20 @@ class AutomationEngine:
                 f"Door sensor {sensor_mac} light level too high "
                 f"({light_level} > {light_sensitivity}), ignoring scene action"
             )
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door {event_name} ({sensor_name}): too bright ({light_level} > {light_sensitivity})",
+                outcome='skipped',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='door',
+                target_name=target_name,
+                target_id=target_id,
+                target_type=target_type,
+                metrics={'light_level': light_level},
+                reason=f"Ambient light level {light_level} exceeds sensitivity threshold {light_sensitivity}",
+            )
             return
 
         if door_action == 'scene' and current_slot.get('do_not_disturb', False):
@@ -1136,12 +1439,38 @@ class AutomationEngine:
                 logger.debug(
                     f"Door sensor {sensor_mac} DND mode: lights already on, skipping scene activation"
                 )
+                event_inspector.emit(
+                    'automation',
+                    'door_skipped',
+                    f"Door {event_name} ({sensor_name}): Do Not Disturb (lights already on)",
+                    outcome='skipped',
+                    device_name=sensor_name,
+                    device_mac=sensor_mac,
+                    device_type='door',
+                    target_name=target_name,
+                    target_id=target_id,
+                    target_type=target_type,
+                    reason='Do Not Disturb is enabled on this time slot and lights are already on',
+                )
                 return
 
         if door_action == 'scene' and not scene_id:
             logger.warning(
                 f"Door sensor {sensor_mac} event {event_name}: "
                 f"missing scene id for action '{action_key}'"
+            )
+            event_inspector.emit(
+                'automation',
+                'door_skipped',
+                f"Door {event_name} ({sensor_name}): missing scene ID",
+                outcome='warning',
+                device_name=sensor_name,
+                device_mac=sensor_mac,
+                device_type='door',
+                target_name=target_name,
+                target_id=target_id,
+                target_type=target_type,
+                reason=f"Action is 'scene' but no scene is selected for {action_key}",
             )
             return
 
@@ -1218,6 +1547,12 @@ class AutomationEngine:
             timer.daemon = True
             timer.start()
             state['close_timer'] = timer
+            state['target_id'] = target_id
+            state['target_type'] = target_type
+            state['target_name'] = self._resolve_group_name(target_id, target_type)
+            state['door_action'] = door_action
+            state['delay_seconds'] = delay_seconds
+            state['expires_at'] = time.time() + delay_seconds
 
         if door_action == 'scene' and scene_id:
             action_desc = f"activate scene {scene_id}"
@@ -1229,6 +1564,19 @@ class AutomationEngine:
         logger.info(
             f"🚪 Door sensor {sensor_mac} closed: scheduled action '{action_desc}' "
             f"in {target_type} {target_id} after {delay_seconds}s"
+        )
+        target_name = self._resolve_group_name(target_id, target_type)
+        event_inspector.emit(
+            'automation',
+            'door_timer_set',
+            f"Scheduled door close timer for {target_name}: {action_desc} in {delay_seconds}s",
+            outcome='executed',
+            device_mac=sensor_mac,
+            device_type='door',
+            target_name=target_name,
+            target_id=target_id,
+            target_type=target_type,
+            details={'action': door_action, 'delay_seconds': delay_seconds, 'scene_id': scene_id},
         )
 
     def _execute_delayed_door_close_action(
@@ -1251,7 +1599,21 @@ class AutomationEngine:
         logger.info(
             f"🚪 Door sensor {sensor_mac} closed: executing delayed action after {delay_seconds}s"
         )
-        self._execute_door_slot_action(sensor_mac, target_id, target_type, 'closed (delayed)', door_action, scene_id)
+        with event_inspector.trace():
+            target_name = self._resolve_group_name(target_id, target_type)
+            event_inspector.emit(
+                'automation',
+                'door_timer_fired',
+                f"Door close timer fired for {target_name} ({door_action})",
+                outcome='executed',
+                device_mac=sensor_mac,
+                device_type='door',
+                target_name=target_name,
+                target_id=target_id,
+                target_type=target_type,
+                details={'action': door_action, 'delay_seconds': delay_seconds},
+            )
+            self._execute_door_slot_action(sensor_mac, target_id, target_type, 'closed (delayed)', door_action, scene_id)
 
         with self._door_lock:
             state = self._door_states.get(sensor_mac)
@@ -1314,14 +1676,35 @@ class AutomationEngine:
         device = device_manager.get_d12_by_mac(device_mac)
         if not device:
             logger.debug(f"D12 event ignored: device {device_mac} not configured")
+            event_inspector.emit(
+                'automation',
+                'd12_skipped',
+                f"D12 ignored ({device_mac}): device not configured",
+                outcome='skipped',
+                device_mac=device_mac,
+                device_type='d12',
+                reason='Device not found in D12 config',
+            )
             return
 
+        device_name = device.get('name', device_mac)
         config = device.get('config', {})
         if not config.get('enabled', True):
             logger.debug(f"D12 {device_mac} is disabled, ignoring event")
+            event_inspector.emit(
+                'automation',
+                'd12_skipped',
+                f"D12 ignored ({device_name}): device disabled",
+                outcome='skipped',
+                device_name=device_name,
+                device_mac=device_mac,
+                device_type='d12',
+                reason='Device is disabled in configuration',
+            )
             return
 
         # Mirror mode: faces 7-12 replicate faces 6-1 (each face maps to its opposite)
+        original_face = face
         if config.get('mirror_mode', False) and face > 6:
             logger.info(f"🎲 D12 {device_mac} mirror mode: face {face} -> face {13 - face}")
             face = 13 - face
@@ -1332,6 +1715,17 @@ class AutomationEngine:
 
         if action_type in (None, '', 'nothing'):
             logger.debug(f"D12 {device_mac} face {face}: no action configured")
+            event_inspector.emit(
+                'automation',
+                'd12_skipped',
+                f"D12 {device_name} face {face}: no action configured",
+                outcome='skipped',
+                device_name=device_name,
+                device_mac=device_mac,
+                device_type='d12',
+                reason=f"Face {face} action is 'nothing'",
+                details={'face': face, 'original_face': original_face},
+            )
             return
 
         # Per-face target, falling back to any device-level target
@@ -1342,6 +1736,16 @@ class AutomationEngine:
 
         if not target_id:
             logger.debug(f"D12 {device_mac} face {face} has no room or zone assigned")
+            event_inspector.emit(
+                'automation',
+                'd12_skipped',
+                f"D12 {device_name} face {face}: no room or zone assigned",
+                outcome='skipped',
+                device_name=device_name,
+                device_mac=device_mac,
+                device_type='d12',
+                reason='No room or zone assigned for this face',
+            )
             return
 
         try:
@@ -1472,20 +1876,34 @@ class AutomationEngine:
             time_slot: Time slot configuration
         """
         try:
-            # Set last_expected_clear_time BEFORE action to prevent this from being treated as manual
-            with self._motion_lock:
-                if sensor_mac in self._motion_states:
-                    self._motion_states[sensor_mac]['last_expected_clear_time'] = time.time()
-                    self._motion_states[sensor_mac]['last_motion_activity_time'] = time.time()
-            
-            if after_action == 'off':
-                logger.info(f"🏃 Motion sensor {sensor_mac} turning off lights in {target_type} {target_id}")
-                self._turn_off_group(target_id, target_type, source='motion')
-            elif after_action == 'scene':
-                after_scene_id = time_slot.get('after_scene_id')
-                if after_scene_id:
-                    logger.info(f"🏃 Motion sensor {sensor_mac} activating after-scene {after_scene_id} in {target_type} {target_id}")
-                    self._activate_scene(target_id, after_scene_id, source='motion', target_type=target_type)
+            with event_inspector.trace():
+                target_name = self._resolve_group_name(target_id, target_type)
+                event_inspector.emit(
+                    'automation',
+                    'motion_timer_fired',
+                    f"Motion timer fired for {target_name} -> '{after_action}'",
+                    outcome='executed',
+                    device_mac=sensor_mac,
+                    device_type='motion',
+                    target_name=target_name,
+                    target_id=target_id,
+                    target_type=target_type,
+                    details={'after_action': after_action},
+                )
+                # Set last_expected_clear_time BEFORE action to prevent this from being treated as manual
+                with self._motion_lock:
+                    if sensor_mac in self._motion_states:
+                        self._motion_states[sensor_mac]['last_expected_clear_time'] = time.time()
+                        self._motion_states[sensor_mac]['last_motion_activity_time'] = time.time()
+                
+                if after_action == 'off':
+                    logger.info(f"🏃 Motion sensor {sensor_mac} turning off lights in {target_type} {target_id}")
+                    self._turn_off_group(target_id, target_type, source='motion')
+                elif after_action == 'scene':
+                    after_scene_id = time_slot.get('after_scene_id')
+                    if after_scene_id:
+                        logger.info(f"🏃 Motion sensor {sensor_mac} activating after-scene {after_scene_id} in {target_type} {target_id}")
+                        self._activate_scene(target_id, after_scene_id, source='motion', target_type=target_type)
         except Exception as e:
             logger.error(f"Failed to execute after action for {sensor_mac}: {e}")
         finally:
@@ -1516,6 +1934,17 @@ class AutomationEngine:
             
             if cancelled_count > 0:
                 logger.info(f"Cancelled {cancelled_count} motion timer(s) for {group_id}")
+                group_name = self._resolve_group_name(group_id)
+                event_inspector.emit(
+                    'automation',
+                    'motion_timer_cancelled',
+                    f"Cancelled {cancelled_count} motion timer(s) in {group_name} (manual change)",
+                    outcome='info',
+                    target_name=group_name,
+                    target_id=group_id,
+                    reason='Manual light/scene change overrode motion automation',
+                    details={'cancelled_count': cancelled_count},
+                )
 
     def _group_has_active_motion_timer(self, group_id: str) -> bool:
         """Check whether any motion sensor in the room/zone has a live timer."""
@@ -1980,21 +2409,64 @@ class AutomationEngine:
             brightness_val = int(brightness_pct * 2.55)  # Convert 0-100 to 0-255
             
             # Helper function to update a single lightstrip
+            parent_trace_id = event_inspector.current_trace_id()
+            parent_trace_start = event_inspector.current_trace_start()
+            group_name = self._resolve_group_name(group_id, group_type)
+
             def update_single_strip(strip):
                 try:
                     light_mac = strip.get('mac_address')
+                    strip_name = strip.get('name', light_mac)
                     
                     # Skip lightstrips in preview mode
                     with self._preview_lock:
                         if light_mac in self._preview_mode_lightstrips:
-                            logger.debug(f"Skipping lightstrip {strip.get('name', light_mac)} - in preview mode")
+                            logger.debug(f"Skipping lightstrip {strip_name} - in preview mode")
+                            event_inspector.emit(
+                                'lightstrip',
+                                'lightstrip_skipped',
+                                f"Skipped lightstrip {strip_name}: preview mode active",
+                                outcome='skipped',
+                                device_name=strip_name,
+                                device_mac=light_mac,
+                                device_type='lightstrip',
+                                target_name=group_name,
+                                target_id=group_id,
+                                target_type=group_type,
+                                reason='Lightstrip is currently in preview mode',
+                                trace_id=parent_trace_id,
+                                trace_start=parent_trace_start,
+                            )
                             return
                     
                     rgb_data = self._get_lightstrip_colors(strip, scene_id, group_id)
                     if rgb_data is not None:
                         if self.network_server:
                             self.network_server.send_to_light(light_mac, rgb_data, brightness_val)
-                        logger.info(f"Sent colors to lightstrip {strip.get('name', light_mac)} (brightness: {brightness_pct:.0f}%)")
+                        logger.info(f"Sent colors to lightstrip {strip_name} (brightness: {brightness_pct:.0f}%)")
+                        # Sample up to 5 colors for UI swatch preview
+                        sample_hex = []
+                        if rgb_data:
+                            step = max(1, len(rgb_data) // 5)
+                            for rgb in rgb_data[::step][:5]:
+                                if isinstance(rgb, (list, tuple)) and len(rgb) >= 3:
+                                    sample_hex.append(f"#{int(rgb[0]):02x}{int(rgb[1]):02x}{int(rgb[2]):02x}")
+                        event_inspector.emit(
+                            'lightstrip',
+                            'lightstrip_synced',
+                            f"Synced {strip_name} ({brightness_pct:.0f}% brightness, {len(rgb_data)} LEDs)",
+                            outcome='executed',
+                            device_name=strip_name,
+                            device_mac=light_mac,
+                            device_type='lightstrip',
+                            target_name=group_name,
+                            target_id=group_id,
+                            target_type=group_type,
+                            metrics={'brightness_pct': round(brightness_pct, 1), 'led_count': len(rgb_data)},
+                            details={'colors': sample_hex, 'scene_id': scene_id},
+                            trace_id=parent_trace_id,
+                            trace_start=parent_trace_start,
+                        )
                 except Exception as e:
                     logger.error(f"Error syncing lightstrip {strip.get('id')}: {e}")
             
@@ -2335,3 +2807,112 @@ class AutomationEngine:
         """Check if a lightstrip config targets the given room/zone."""
         strip_id, strip_type = self._strip_target(strip)
         return strip_id == group_id and strip_type == group_type
+
+    # ===== Live Event Inspector Helpers =====
+
+    def _resolve_group_name(self, group_id: str, target_type: str = 'room') -> str:
+        """Resolve a human-readable room/zone name from cached Hue state."""
+        if not group_id:
+            return ''
+        state = self._get_group_state(group_id, target_type)
+        if state and state.get('name'):
+            return state['name']
+        # Try opposite type as fallback when target_type is unknown
+        other = 'zone' if target_type == 'room' else 'room'
+        state = self._get_group_state(group_id, other)
+        if state and state.get('name'):
+            return state['name']
+        return group_id
+
+    def _resolve_scene_name(self, scene_id: Optional[str]) -> str:
+        """Resolve a human-readable scene name from cached Hue state."""
+        if not scene_id:
+            return ''
+        try:
+            scene = hue_state_manager.get_scene(scene_id)
+            if scene and scene.get('name'):
+                return scene['name']
+        except Exception:
+            pass
+        return scene_id
+
+    def get_inspector_state(self) -> Dict:
+        """Return a thread-safe snapshot of active timers, cooldowns, and preview lightstrips."""
+        now = time.time()
+
+        motion_timers = []
+        with self._motion_lock:
+            for sensor_mac, state in self._motion_states.items():
+                timer = state.get('after_timer')
+                if timer and timer.is_alive():
+                    expires_at = float(state.get('after_expires_at', 0) or 0)
+                    remaining = max(0.0, round(expires_at - now, 1)) if expires_at else None
+                    target_id = state.get('target_id')
+                    target_type = state.get('target_type', 'room')
+                    motion_timers.append({
+                        'sensor_mac': sensor_mac,
+                        'sensor_name': state.get('sensor_name') or sensor_mac,
+                        'target_id': target_id,
+                        'target_type': target_type,
+                        'target_name': state.get('target_name') or self._resolve_group_name(target_id, target_type),
+                        'after_action': state.get('after_action', 'off'),
+                        'duration_seconds': state.get('after_duration'),
+                        'remaining_seconds': remaining,
+                        'expires_at_ms': int(expires_at * 1000) if expires_at else None,
+                    })
+
+            manual_off_cooldowns = []
+            for group_id, off_time in list(self._group_manual_off_times.items()):
+                elapsed = now - off_time
+                if elapsed < 10.0:
+                    remaining = round(max(0.0, 10.0 - elapsed), 1)
+                    manual_off_cooldowns.append({
+                        'group_id': group_id,
+                        'group_name': self._resolve_group_name(group_id),
+                        'remaining_seconds': remaining,
+                        'expires_at_ms': int((off_time + 10.0) * 1000),
+                    })
+
+        door_timers = []
+        with self._door_lock:
+            for sensor_mac, state in self._door_states.items():
+                timer = state.get('close_timer')
+                if timer and timer.is_alive():
+                    expires_at = float(state.get('expires_at', 0) or 0)
+                    remaining = max(0.0, round(expires_at - now, 1)) if expires_at else None
+                    target_id = state.get('target_id')
+                    target_type = state.get('target_type', 'room')
+                    door_timers.append({
+                        'sensor_mac': sensor_mac,
+                        'target_id': target_id,
+                        'target_type': target_type,
+                        'target_name': state.get('target_name') or self._resolve_group_name(target_id, target_type),
+                        'action': state.get('door_action', 'off'),
+                        'duration_seconds': state.get('delay_seconds'),
+                        'remaining_seconds': remaining,
+                        'expires_at_ms': int(expires_at * 1000) if expires_at else None,
+                    })
+
+        button_cycles = []
+        with self._button_lock:
+            for btn_mac, state in self._button_states.items():
+                last_press = float(state.get('last_press', 0) or 0)
+                if last_press and (now - last_press) < self.scene_timeout:
+                    remaining = round(max(0.0, self.scene_timeout - (now - last_press)), 1)
+                    button_cycles.append({
+                        'button_mac': btn_mac,
+                        'scene_index': state.get('scene_index', 0),
+                        'remaining_seconds': remaining,
+                        'expires_at_ms': int((last_press + self.scene_timeout) * 1000),
+                    })
+
+        with self._preview_lock:
+            preview_lightstrips = sorted(list(self._preview_mode_lightstrips))
+
+        return {
+            'motion_timers': motion_timers,
+            'door_timers': door_timers,
+            'manual_off_cooldowns': manual_off_cooldowns,
+            'button_cycles': button_cycles,
+            'preview_lightstrips': preview_lightstrips,
+        }

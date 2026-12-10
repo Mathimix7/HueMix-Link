@@ -1,0 +1,83 @@
+/* Live Event & Automation Inspector styles */
+
+.inspector-pulse {
+    animation: inspectorPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes inspectorPulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.35;
+    }
+}
+
+.inspector-chip {
+    transition: all 0.15s ease;
+}
+
+.inspector-chip.active {
+    background-color: #0f766e;
+    color: #ffffff;
+    border-color: #0f766e;
+    box-shadow: 0 1px 2px rgba(15, 118, 110, 0.25);
+}
+
+.inspector-row-enter {
+    animation: inspectorRowIn 0.2s ease-out;
+}
+
+@keyframes inspectorRowIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.trace-connector {
+    position: relative;
+}
+
+.trace-connector::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background-color: #e5e7eb;
+}
+
+.trace-child-item {
+    position: relative;
+    padding-left: 34px;
+}
+
+.trace-child-item::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: 18px;
+    width: 14px;
+    height: 2px;
+    background-color: #d1d5db;
+}
+
+.color-swatch-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    display: inline-block;
+}
+
+.inspector-json-pre {
+    max-height: 240px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

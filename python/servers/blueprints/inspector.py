@@ -123,7 +123,6 @@ def api_stream_events():
     headers = {
         'Cache-Control': 'no-cache',
         'X-Accel-Buffering': 'no',
-        'Connection': 'keep-alive',
     }
     return Response(
         stream_with_context(generate()),

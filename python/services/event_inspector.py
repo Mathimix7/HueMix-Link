@@ -187,19 +187,44 @@ class EventInspector:
                 except queue.Full:
                     pass
 
-    def subscribe(self) -> Optional[Tuple[str, queue.Queue]]:
+    def subscribe(self, client_id: Optional[str] = None) -> Optional[Tuple[str, queue.Queue]]:
         """Register an SSE subscriber. Returns None if max client cap is reached."""
         with self._sub_lock:
+            # If the same client_id reconnects, immediately signal and replace its old stream
+            if client_id and client_id in self._subscribers:
+                old_q = self._subscribers.pop(client_id)
+                self._signal_stop(old_q)
+
             if len(self._subscribers) >= MAX_SSE_SUBSCRIBERS:
                 return None
-            sub_id = uuid.uuid4().hex
+            sub_id = client_id or uuid.uuid4().hex
             q: queue.Queue = queue.Queue(maxsize=SUBSCRIBER_QUEUE_SIZE)
             self._subscribers[sub_id] = q
             return sub_id, q
 
-    def unsubscribe(self, sub_id: str) -> None:
+    @staticmethod
+    def _signal_stop(q: queue.Queue) -> None:
+        """Push a None sentinel to wake a blocked SSE generator immediately."""
+        try:
+            q.put_nowait(None)
+        except queue.Full:
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                q.put_nowait(None)
+            except queue.Full:
+                pass
+
+    def unsubscribe(self, sub_id: str) -> bool:
+        """Remove an SSE subscriber and wake its generator so Waitress frees the thread immediately."""
         with self._sub_lock:
-            self._subscribers.pop(sub_id, None)
+            q = self._subscribers.pop(sub_id, None)
+        if q is not None:
+            self._signal_stop(q)
+            return True
+        return False
 
     def get_events(
         self,

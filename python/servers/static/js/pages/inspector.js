@@ -3,8 +3,26 @@
 const MAX_CLIENT_EVENTS = 600;
 const STATE_POLL_MS = 3000;
 const FALLBACK_POLL_MS = 1500;
+const SSE_RETRY_MS = 15000;
+
+function getOrCreateClientId() {
+    try {
+        let cid = sessionStorage.getItem('huemix_inspector_client_id');
+        if (!cid) {
+            cid = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+                : Math.random().toString(36).slice(2) + Date.now().toString(36);
+            sessionStorage.setItem('huemix_inspector_client_id', cid);
+        }
+        return cid;
+    } catch {
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+}
 
 const state = {
+    clientId: getOrCreateClientId(),
+    disconnectSent: false,
     events: [],          // oldest -> newest
     pausedQueue: [],
     latestId: 0,
@@ -16,6 +34,7 @@ const state = {
     expandedTraces: new Set(),
     eventSource: null,
     pollTimer: null,
+    sseRetryTimer: null,
     stateTimer: null,
     countdownTimer: null,
     connectionMode: 'connecting', // 'sse' | 'polling' | 'paused' | 'connecting'
@@ -676,6 +695,15 @@ function startPollingFallback() {
             console.error('Inspector polling error:', err);
         }
     }, FALLBACK_POLL_MS);
+
+    // Periodically try upgrading back to SSE
+    if (!state.sseRetryTimer && typeof EventSource !== 'undefined') {
+        state.sseRetryTimer = setInterval(() => {
+            if (!state.eventSource) {
+                connectSSE();
+            }
+        }, SSE_RETRY_MS);
+    }
 }
 
 function connectSSE() {
@@ -688,13 +716,22 @@ function connectSSE() {
         state.eventSource = null;
     }
 
-    const es = new EventSource(`/inspector/api/stream?after_id=${state.latestId}`);
+    const params = new URLSearchParams({
+        after_id: String(state.latestId),
+        client_id: state.clientId,
+    });
+    const es = new EventSource(`/inspector/api/stream?${params.toString()}`);
     state.eventSource = es;
+    state.disconnectSent = false;
 
     es.onopen = () => {
         if (state.pollTimer) {
             clearInterval(state.pollTimer);
             state.pollTimer = null;
+        }
+        if (state.sseRetryTimer) {
+            clearInterval(state.sseRetryTimer);
+            state.sseRetryTimer = null;
         }
         updateConnectionBadge('sse');
     };
@@ -716,6 +753,27 @@ function connectSSE() {
     };
 }
 
+function disconnectSSEImmediately() {
+    if (state.disconnectSent) return;
+    state.disconnectSent = true;
+
+    if (state.eventSource) {
+        state.eventSource.close();
+        state.eventSource = null;
+    }
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    if (state.sseRetryTimer) clearInterval(state.sseRetryTimer);
+    if (state.stateTimer) clearInterval(state.stateTimer);
+    if (state.countdownTimer) clearInterval(state.countdownTimer);
+
+    const url = `/inspector/api/stream/disconnect?client_id=${encodeURIComponent(state.clientId)}`;
+    if (navigator.sendBeacon) {
+        navigator.sendBeacon(url);
+    } else {
+        fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     await Promise.all([fetchInitialEvents(), fetchLiveState()]);
     connectSSE();
@@ -723,9 +781,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     state.countdownTimer = setInterval(renderActiveState, 1000);
 });
 
-window.addEventListener('beforeunload', () => {
-    if (state.eventSource) state.eventSource.close();
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    if (state.stateTimer) clearInterval(state.stateTimer);
-    if (state.countdownTimer) clearInterval(state.countdownTimer);
-});
+window.addEventListener('pagehide', disconnectSSEImmediately);
+window.addEventListener('beforeunload', disconnectSSEImmediately);

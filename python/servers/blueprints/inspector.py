@@ -84,7 +84,8 @@ def api_get_state():
 @inspector_bp.route('/api/stream', methods=['GET'])
 def api_stream_events():
     """Server-Sent Events (SSE) stream of live inspector events."""
-    sub = event_inspector.subscribe()
+    client_id = (request.args.get('client_id', default='', type=str) or '').strip()[:64] or None
+    sub = event_inspector.subscribe(client_id=client_id)
     if sub is None:
         return jsonify({
             'success': False,
@@ -107,13 +108,16 @@ def api_stream_events():
 
             while True:
                 try:
-                    ev = sub_queue.get(timeout=15.0)
+                    ev = sub_queue.get(timeout=5.0)
+                    if ev is None:
+                        # Explicit disconnect beacon or replacement — exit immediately
+                        break
                     if ev['id'] <= last_sent_id:
                         continue
                     last_sent_id = ev['id']
                     yield f"id: {ev['id']}\nevent: inspector\ndata: {json.dumps(ev)}\n\n"
                 except queue.Empty:
-                    # Keepalive comment so proxies and browsers know stream is alive
+                    # Short keepalive so abandoned sockets are detected quickly
                     yield ": keepalive\n\n"
         except GeneratorExit:
             pass
@@ -129,6 +133,17 @@ def api_stream_events():
         mimetype='text/event-stream',
         headers=headers,
     )
+
+
+@inspector_bp.route('/api/stream/disconnect', methods=['POST'])
+def api_disconnect_stream():
+    """Immediately close an SSE stream when a browser tab refreshes or closes."""
+    client_id = (request.args.get('client_id', default='', type=str) or '').strip()[:64]
+    if not client_id and request.is_json:
+        body = request.get_json(silent=True) or {}
+        client_id = str(body.get('client_id') or '').strip()[:64]
+    disconnected = event_inspector.unsubscribe(client_id) if client_id else False
+    return jsonify({'success': True, 'disconnected': disconnected})
 
 
 @inspector_bp.route('/api/clear', methods=['POST'])

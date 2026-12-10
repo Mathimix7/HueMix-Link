@@ -661,6 +661,7 @@ class AutomationEngine:
         payload = {
             'recall': {'action': 'active'}
         }
+        event_inspector.remember_group_trace(group_id)
         group_name = self._resolve_group_name(group_id, target_type)
         scene_name = self._resolve_scene_name(scene_id)
         t0 = time.monotonic()
@@ -779,6 +780,7 @@ class AutomationEngine:
             return
 
         payload = {'on': {'on': False}}
+        event_inspector.remember_group_trace(group_id)
         group_name = self._resolve_group_name(group_id, target_type)
         t0 = time.monotonic()
         try:
@@ -836,6 +838,7 @@ class AutomationEngine:
             return
 
         payload = {'on': {'on': True}}
+        event_inspector.remember_group_trace(group_id)
         group_name = self._resolve_group_name(group_id, target_type)
         t0 = time.monotonic()
         try:
@@ -881,6 +884,7 @@ class AutomationEngine:
         # Local brightness changes from buttons/remotes are explicit manual intent.
         # Cancel pending motion timers immediately rather than waiting for SSE updates.
         self._cancel_motion_timers_for_group(group_id)
+        event_inspector.remember_group_trace(group_id)
 
         # Get group to find grouped_light
         group = self.hue.get_group(group_id, target_type)
@@ -2248,7 +2252,9 @@ class AutomationEngine:
                 logger.debug(f"Cancelled scene sync timer (superseded by room change) for {group_id}")
             
             # Start new debounced timer (0.3 seconds for quick response)
-            timer = threading.Timer(0.3, self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id))
+            trace_id = event_inspector.current_trace_id()
+            trace_start = event_inspector.current_trace_start()
+            timer = threading.Timer(0.3, self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id, trace_id, trace_start))
             self._lightstrip_timers[group_id]['room'] = timer
             timer.start()
             logger.debug(f"Started room state sync timer for {group_id} (0.3s delay)")
@@ -2361,7 +2367,9 @@ class AutomationEngine:
                             self._lightstrip_timers[group_id][timer_type].cancel()
             
             logger.debug(f"{group_type.capitalize()} {group_id} turning {'off' if is_turning_off else 'on'}, syncing lightstrips immediately")
-            threading.Thread(target=self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id), daemon=True).start()
+            trace_id = event_inspector.current_trace_id()
+            trace_start = event_inspector.current_trace_start()
+            threading.Thread(target=self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id, trace_id, trace_start), daemon=True).start()
         else:
             # Debounced sync for scene changes
             # Cancel existing timer for this group if any
@@ -2378,12 +2386,21 @@ class AutomationEngine:
                     logger.debug(f"Cancelled room sync timer (superseded by scene change) for {group_type} {group_id}")
                 
                 # Start new debounced timer (1.5 seconds)
-                timer = threading.Timer(1.5, self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id))
+                trace_id = event_inspector.current_trace_id()
+                trace_start = event_inspector.current_trace_start()
+                timer = threading.Timer(1.5, self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id, trace_id, trace_start))
                 self._lightstrip_timers[group_id]['scene'] = timer
                 timer.start()
                 logger.debug(f"Started scene sync timer for {group_type} {group_id} (1.5s delay)")
     
-    def _sync_lightstrips_for_group(self, group_id: str, group_type: str, scene_id: str):
+    def _sync_lightstrips_for_group(
+        self,
+        group_id: str,
+        group_type: str,
+        scene_id: str,
+        trace_id: Optional[str] = None,
+        trace_start: Optional[float] = None,
+    ):
         """Sync lightstrips for a room/zone after debounce delay.
         
         Args:
@@ -2409,8 +2426,8 @@ class AutomationEngine:
             brightness_val = int(brightness_pct * 2.55)  # Convert 0-100 to 0-255
             
             # Helper function to update a single lightstrip
-            parent_trace_id = event_inspector.current_trace_id()
-            parent_trace_start = event_inspector.current_trace_start()
+            parent_trace_id = trace_id or event_inspector.current_trace_id()
+            parent_trace_start = trace_start if trace_start is not None else event_inspector.current_trace_start()
             group_name = self._resolve_group_name(group_id, group_type)
 
             def update_single_strip(strip):
@@ -2442,7 +2459,11 @@ class AutomationEngine:
                     rgb_data = self._get_lightstrip_colors(strip, scene_id, group_id)
                     if rgb_data is not None:
                         if self.network_server:
-                            self.network_server.send_to_light(light_mac, rgb_data, brightness_val)
+                            if parent_trace_id:
+                                with event_inspector.trace(parent_trace_id, parent_trace_start):
+                                    self.network_server.send_to_light(light_mac, rgb_data, brightness_val)
+                            else:
+                                self.network_server.send_to_light(light_mac, rgb_data, brightness_val)
                         logger.info(f"Sent colors to lightstrip {strip_name} (brightness: {brightness_pct:.0f}%)")
                         # Sample up to 5 colors for UI swatch preview
                         sample_hex = []

@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 from network.device_manager import device_manager
 from services.data_manager import data_manager
+from services.config_change_notifier import config_notifier
+from services.event_inspector import event_inspector
 from constants import DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12, DEV_PLUGIN_MARKER, FILE_PAIRING_HISTORY
 
 logger = logging.getLogger(__name__)
@@ -29,8 +31,28 @@ class PairingManager:
         
         # Load paired devices history from file
         self._load_paired_devices()
+
+        # Emit system inspector events when devices are unpaired/deleted
+        for evt_name in ('button_delete', 'motion_sensor_delete', 'door_sensor_delete', 'd12_delete', 'gateway_deleted'):
+            config_notifier.subscribe(evt_name, self._on_device_deleted)
         
         logger.info("PairingManager initialized")
+
+    def _on_device_deleted(self, notification: Dict):
+        """Emit an inspector system event when a device is deleted/unpaired."""
+        data = notification.get('data') or {}
+        evt_type = notification.get('type', 'device_delete')
+        mac = data.get('mac_address') or data.get('wifi_mac') or data.get('radio_mac')
+        name = data.get('name') or data.get('device_name') or mac or 'Unknown device'
+        event_inspector.emit(
+            'system',
+            'device_unpaired',
+            f"Unpaired device: {name}",
+            outcome='info',
+            device_name=name,
+            device_mac=mac,
+            details={'source': evt_type},
+        )
     
     def start_pairing(self, duration: int = 60, device_types: Optional[List[str]] = None, pin: Optional[str] = None):
         """Start pairing mode for specified duration.
@@ -211,6 +233,15 @@ class PairingManager:
             self._save_paired_devices()
             
             logger.info(f"Recorded paired device: {device_name} ({device_mac}, mode={mode})")
+            event_inspector.emit(
+                'system',
+                'device_paired',
+                f"Paired {device_name} ({mode})",
+                outcome='executed',
+                device_name=device_name,
+                device_mac=device_mac,
+                details={'device_type': device_type, 'mode': mode},
+            )
     
     def get_paired_devices(self) -> List[Dict]:
         """Get list of last 5 paired devices.

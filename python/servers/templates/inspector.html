@@ -9,34 +9,21 @@
 {% block content %}
 <div class="max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="mb-6">
+    <div class="mb-5">
         <div class="flex items-center justify-between flex-wrap gap-3">
             <div>
                 <div class="flex items-center gap-3 flex-wrap">
-                    <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-teal-700 to-emerald-500 bg-clip-text text-transparent">
+                    <h1 class="text-3xl pb-0.5 font-bold bg-gradient-to-r from-teal-700 to-emerald-500 bg-clip-text text-transparent">
                         Live Event Inspector
                     </h1>
-                    <span id="connection-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                    <span id="connection-badge" class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                         <span id="connection-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
                         <span id="connection-label">Connecting...</span>
                     </span>
                 </div>
-                <p class="text-gray-600 mt-1">Real-time ESP-NOW packets, automation decisions, Hue calls, and active timers</p>
+                <p class="text-sm text-gray-500 mt-0.5">Real-time ESP-NOW events, automation decisions, and Hue updates</p>
             </div>
             <div class="flex items-center flex-wrap gap-2">
-                <button id="pause-btn" onclick="togglePause()" class="px-3.5 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors inline-flex items-center text-sm font-medium shadow-sm">
-                    <i id="pause-icon" class="fas fa-pause mr-2"></i>
-                    <span id="pause-label">Pause</span>
-                </button>
-                <button id="raw-toggle-btn" onclick="toggleRawDetails()" class="px-3.5 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors inline-flex items-center text-sm font-medium">
-                    <i class="fas fa-code mr-2"></i>Raw Details
-                </button>
-                <button onclick="exportSnapshot()" class="px-3.5 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors inline-flex items-center text-sm font-medium">
-                    <i class="fas fa-download mr-2"></i>Export
-                </button>
-                <button onclick="clearEvents()" class="px-3.5 py-2 bg-white text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors inline-flex items-center text-sm font-medium">
-                    <i class="fas fa-trash-alt mr-2"></i>Clear
-                </button>
                 <a href="/" class="px-3.5 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center text-sm font-medium">
                     <i class="fas fa-arrow-left mr-2"></i>Back to Home
                 </a>
@@ -44,126 +31,82 @@
         </div>
     </div>
 
-    <!-- Stats Strip -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">Buffered Events</div>
-            <div class="mt-1 flex items-baseline gap-2">
-                <span id="stat-buffered" class="text-2xl font-bold text-gray-900">0</span>
-                <span id="stat-total" class="text-xs text-gray-400">0 total</span>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            <div class="text-xs font-semibold uppercase tracking-wider text-emerald-600">Executed</div>
-            <div class="mt-1">
-                <span id="stat-executed" class="text-2xl font-bold text-emerald-700">0</span>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            <div class="text-xs font-semibold uppercase tracking-wider text-amber-600">Skipped</div>
-            <div class="mt-1">
-                <span id="stat-skipped" class="text-2xl font-bold text-amber-700">0</span>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            <div class="text-xs font-semibold uppercase tracking-wider text-red-600">Warnings / Errors</div>
-            <div class="mt-1">
-                <span id="stat-issues" class="text-2xl font-bold text-red-700">0</span>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100 col-span-2 sm:col-span-1">
-            <div class="text-xs font-semibold uppercase tracking-wider text-teal-600">Active Timers</div>
-            <div class="mt-1">
-                <span id="stat-timers" class="text-2xl font-bold text-teal-700">0</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Active Timers & Live State Panel -->
-    <div id="active-state-panel" class="bg-white rounded-2xl shadow-sm border border-gray-200 mb-6 overflow-hidden">
-        <div class="px-5 py-3.5 bg-gradient-to-r from-teal-50 to-emerald-50 border-b border-gray-200 flex items-center justify-between flex-wrap gap-2">
+    <!-- Active Timers & Live State (1-Row Grid + Expand Button) -->
+    <div id="active-state-panel" class="bg-white rounded-2xl shadow-sm border border-gray-200 mb-4 overflow-hidden">
+        <div class="px-4 py-2.5 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-                <i class="fas fa-stopwatch text-teal-600"></i>
-                <h2 class="text-sm font-bold text-gray-800 uppercase tracking-wider">Active Timers & Live State</h2>
-                <span id="automation-engine-pill" class="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">Checking...</span>
+                <i class="fas fa-stopwatch text-teal-600 text-xs"></i>
+                <span class="text-xs font-bold text-gray-700 uppercase tracking-wider">Active Timers & Live State</span>
+                <span id="automation-engine-pill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">Checking...</span>
             </div>
-            <span id="active-state-empty-hint" class="text-xs text-gray-500">No active timers, cooldowns, or preview locks</span>
+            <div class="flex items-center gap-2">
+                <span id="active-state-empty-hint" class="text-xs text-gray-400">No active timers, cooldowns, or preview locks</span>
+                <button id="timers-expand-btn" onclick="toggleTimersExpand()" class="hidden px-2.5 py-1 rounded-lg text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors inline-flex items-center gap-1.5">
+                    <span id="timers-expand-label">Show all</span>
+                    <i id="timers-expand-icon" class="fas fa-chevron-down text-[10px]"></i>
+                </button>
+            </div>
         </div>
-        <div id="active-state-body" class="hidden p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div id="active-state-body" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3">
             <!-- populated dynamically -->
         </div>
     </div>
 
-    <!-- Toolbar: View mode + Search + Category/Outcome filters -->
-    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 mb-6 space-y-3">
-        <div class="flex flex-wrap items-center gap-3">
-            <!-- View Toggle -->
-            <div class="inline-flex rounded-lg overflow-hidden border border-gray-300 bg-gray-50">
-                <button id="view-traces-btn" onclick="setViewMode('traces')" class="px-3.5 py-2 text-xs font-semibold inline-flex items-center transition-colors bg-teal-600 text-white">
-                    <i class="fas fa-stream mr-1.5"></i>Traces
-                </button>
-                <button id="view-timeline-btn" onclick="setViewMode('timeline')" class="px-3.5 py-2 text-xs font-semibold inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100">
-                    <i class="fas fa-list mr-1.5"></i>Timeline
-                </button>
+    <!-- Unified Inspector Card (Toolbar + Clean Event List) -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+        <!-- Toolbar -->
+        <div class="p-4 border-b border-gray-200 bg-gray-50/60 space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <!-- View Toggle -->
+                <div class="inline-flex rounded-lg overflow-hidden border border-gray-300 bg-white">
+                    <button id="view-traces-btn" onclick="setViewMode('traces')" class="px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors bg-teal-600 text-white">
+                        <i class="fas fa-stream mr-1.5"></i>Traces
+                    </button>
+                    <button id="view-timeline-btn" onclick="setViewMode('timeline')" class="px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-list mr-1.5"></i>Timeline
+                    </button>
+                </div>
+
+                <!-- Search -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+                    <input id="search-input" oninput="renderEvents()" type="text" placeholder="Filter by device, room, MAC, reason..."
+                           class="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:border-transparent">
+                </div>
+
+                <!-- Outcome Select -->
+                <select id="outcome-filter" onchange="renderEvents()" class="px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-700 focus:ring-2 focus:ring-teal-500">
+                    <option value="all">All Outcomes</option>
+                    <option value="executed">Executed</option>
+                    <option value="skipped">Skipped</option>
+                    <option value="issues">Warnings & Errors</option>
+                    <option value="info">Info Only</option>
+                </select>
             </div>
 
-            <!-- Search -->
-            <div class="relative flex-1 min-w-[200px]">
-                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
-                <input id="search-input" oninput="renderEvents()" type="text" placeholder="Filter by device, room, MAC, reason, trace ID..."
-                       class="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-sm focus:bg-white focus:ring-2 focus:ring-teal-500 focus:border-transparent">
+            <!-- Category Chips -->
+            <div id="category-chips" class="flex flex-wrap items-center gap-1.5">
+                <button data-cat="all" onclick="setCategoryFilter('all')" class="inspector-chip active px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">All</button>
+                <button data-cat="device" onclick="setCategoryFilter('device')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Device</button>
+                <button data-cat="automation" onclick="setCategoryFilter('automation')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Automation</button>
+                <button data-cat="hue" onclick="setCategoryFilter('hue')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Hue</button>
+                <button data-cat="lightstrip" onclick="setCategoryFilter('lightstrip')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Lightstrip</button>
+                <button data-cat="security" onclick="setCategoryFilter('security')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">Security</button>
+                <button data-cat="system" onclick="setCategoryFilter('system')" class="inspector-chip px-2.5 py-1 rounded-full text-xs font-medium border border-gray-300 bg-white text-gray-700">System</button>
             </div>
-
-            <!-- Outcome Select -->
-            <select id="outcome-filter" onchange="renderEvents()" class="px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-sm text-gray-700 focus:ring-2 focus:ring-teal-500">
-                <option value="all">All Outcomes</option>
-                <option value="executed">Executed</option>
-                <option value="skipped">Skipped</option>
-                <option value="issues">Warnings & Errors</option>
-                <option value="info">Info Only</option>
-            </select>
         </div>
 
-        <!-- Category Chips -->
-        <div id="category-chips" class="flex flex-wrap items-center gap-2">
-            <button data-cat="all" onclick="setCategoryFilter('all')" class="inspector-chip active px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">All</button>
-            <button data-cat="device" onclick="setCategoryFilter('device')" class="inspector-chip px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">
-                <i class="fas fa-broadcast-tower mr-1 text-blue-500"></i>Device
-            </button>
-            <button data-cat="automation" onclick="setCategoryFilter('automation')" class="inspector-chip px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">
-                <i class="fas fa-cogs mr-1 text-purple-500"></i>Automation
-            </button>
-            <button data-cat="hue" onclick="setCategoryFilter('hue')" class="inspector-chip px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">
-                <i class="fas fa-lightbulb mr-1 text-amber-500"></i>Hue
-            </button>
-            <button data-cat="lightstrip" onclick="setCategoryFilter('lightstrip')" class="inspector-chip px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">
-                <i class="fas fa-palette mr-1 text-pink-500"></i>Lightstrip
-            </button>
-            <button data-cat="security" onclick="setCategoryFilter('security')" class="inspector-chip px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">
-                <i class="fas fa-shield-alt mr-1 text-red-500"></i>Security
-            </button>
-            <button data-cat="system" onclick="setCategoryFilter('system')" class="inspector-chip px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-700">
-                <i class="fas fa-server mr-1 text-gray-500"></i>System
-            </button>
+        <!-- Event Feed List -->
+        <div id="events-container" class="divide-y divide-gray-100">
+            <!-- populated by JS -->
         </div>
-    </div>
 
-    <!-- Paused Banner -->
-    <div id="paused-banner" class="hidden mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-center justify-between">
-        <span><i class="fas fa-pause-circle mr-2"></i>Stream paused. <strong id="paused-queued-count">0</strong> new event(s) buffered.</span>
-        <button onclick="togglePause()" class="text-xs font-semibold underline hover:text-amber-950">Resume now</button>
-    </div>
-
-    <!-- Event Feed Container -->
-    <div id="events-container" class="space-y-3">
-        <!-- populated by JS -->
-    </div>
-
-    <!-- Empty State -->
-    <div id="empty-state" class="hidden text-center py-16 bg-white rounded-2xl shadow-sm border border-gray-200">
-        <i class="fas fa-wave-square text-5xl text-gray-300 mb-4"></i>
-        <p class="text-lg font-medium text-gray-600">Waiting for events...</p>
-        <p class="text-sm text-gray-400 mt-1">Trigger a button, motion sensor, door sensor, D12 dice, or Hue scene to inspect it live.</p>
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden text-center py-16 px-4">
+            <i class="fas fa-wave-square text-4xl text-gray-300 mb-3"></i>
+            <p class="text-base font-medium text-gray-600">Waiting for events...</p>
+            <p class="text-sm text-gray-400 mt-1">Trigger a button, motion sensor, door sensor, D12 dice, or Hue scene to inspect it live.</p>
+        </div>
     </div>
 </div>
 {% endblock %}

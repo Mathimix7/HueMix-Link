@@ -1056,7 +1056,8 @@ class HueSSEListener:
             
             # Only update if we have at least one field
             if is_on is not None or brightness is not None:
-                with event_inspector.trace():
+                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(owner_id)
+                with event_inspector.trace(recent_tid, recent_tstart):
                     state_obj = (
                         hue_state_manager.get_zone_state(owner_id)
                         if owner_type == 'zone'
@@ -1140,7 +1141,8 @@ class HueSSEListener:
             
             # If we have a group, update its active scene
             if group_id:
-                with event_inspector.trace():
+                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(group_id)
+                with event_inspector.trace(recent_tid, recent_tstart):
                     state_obj = (
                         hue_state_manager.get_zone_state(group_id)
                         if group_type == 'zone'

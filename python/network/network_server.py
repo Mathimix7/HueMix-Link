@@ -1075,6 +1075,22 @@ class NetworkServer:
                     return radio_mac
         return None
 
+    def _resolve_gateway_name(self, sender_endpoint: Optional[str], gateway_radio_mac: Optional[str] = None) -> Optional[str]:
+        """Resolve a human-readable gateway name for inspector details."""
+        if not gateway_radio_mac and sender_endpoint:
+            gateway_radio_mac = self._resolve_gateway_radio_mac_by_sender(sender_endpoint)
+        if gateway_radio_mac:
+            gw = device_manager.get_gateway_by_radio_mac(gateway_radio_mac)
+            if gw and gw.get('name'):
+                return gw['name']
+        if sender_endpoint:
+            if sender_endpoint == 'SERIAL' or self._is_serial_endpoint(sender_endpoint):
+                return 'Serial Gateway'
+            for gw in device_manager.get_all_gateways():
+                if gw.get('ip_address') == sender_endpoint and gw.get('name'):
+                    return gw['name']
+        return None
+
     @staticmethod
     def _is_serial_endpoint(endpoint: str) -> bool:
         return isinstance(endpoint, str) and endpoint.startswith('serial://')
@@ -1444,7 +1460,7 @@ class NetworkServer:
                     f"Rejected replayed/out-of-order v2 packet from {src_mac}",
                     outcome='warning',
                     device_mac=src_mac,
-                    gateway=sender_ip,
+                    gateway=self._resolve_gateway_name(sender_ip),
                     protocol='v2',
                     reason=f"Replay counter rejected (counter={packet['counter']})",
                     details={'pkt_type': hex(pkt_type), 'counter': packet['counter']},
@@ -1474,7 +1490,7 @@ class NetworkServer:
                         f"Dropped packet {pkt_type:#x} from unpaired/unknown {src_mac}",
                         outcome='warning',
                         device_mac=src_mac,
-                        gateway=sender_ip,
+                        gateway=self._resolve_gateway_name(sender_ip),
                         protocol='v2' if proto_ver == PROTO_VERSION_V2 else 'v1',
                         reason=f"Source is unpaired or unknown (is_paired={is_paired})",
                         details={'pkt_type': hex(pkt_type), 'is_paired': is_paired},
@@ -1490,6 +1506,17 @@ class NetworkServer:
                             logger.info(
                                 f"🌐 Gateway IP changed: {info['wifi_mac']} ({radio_mac}): "
                                 f"{old_ip} → {sender_ip}"
+                            )
+                            gw_name = self._resolve_gateway_name(sender_ip, radio_mac) or info['wifi_mac']
+                            event_inspector.emit(
+                                'system',
+                                'gateway_ip_changed',
+                                f"Gateway '{gw_name}' IP changed: {old_ip} -> {sender_ip}",
+                                outcome='info',
+                                device_name=gw_name,
+                                device_mac=info['wifi_mac'],
+                                gateway=gw_name,
+                                details={'old_ip': old_ip, 'new_ip': sender_ip, 'radio_mac': radio_mac},
                             )
                             info['ip_address'] = sender_ip
                         info['last_seen'] = datetime.now()
@@ -1531,7 +1558,6 @@ class NetworkServer:
             'protocol': 'v2' if proto_ver == PROTO_VERSION_V2 else 'v1',
             'msg_id': packet.get('msg_id'),
             'counter': packet.get('counter') if proto_ver == PROTO_VERSION_V2 else None,
-            'rssi': packet.get('rssi'),
             'payload_hex': payload.hex() if isinstance(payload, (bytes, bytearray)) else None,
         }
 
@@ -1750,6 +1776,7 @@ class NetworkServer:
 
         # Update gateway table
         is_new_gateway = False
+        ip_changed_from = None
         with self._gateway_lock:
             if radio_mac not in self._gateway_table:
                 logger.info(f"🌐 New gateway: WiFi={wifi_mac}, Radio={radio_mac}, IP={sender_ip}")
@@ -1764,6 +1791,7 @@ class NetworkServer:
                 old_ip = self._gateway_table[radio_mac]['ip_address']
                 if old_ip != sender_ip:
                     logger.info(f"🌐 Gateway IP changed: {wifi_mac} ({radio_mac}): {old_ip} → {sender_ip}")
+                    ip_changed_from = old_ip
                 self._gateway_table[radio_mac]['ip_address'] = sender_ip
                 self._gateway_table[radio_mac]['last_seen'] = datetime.now()
 
@@ -1775,6 +1803,36 @@ class NetworkServer:
             version_net=hello_data.get('version_net'),
             version_radio=hello_data.get('version_radio')
         )
+
+        if is_new_gateway:
+            gw_name = self._resolve_gateway_name(sender_ip, radio_mac) or wifi_mac
+            event_inspector.emit(
+                'system',
+                'gateway_online',
+                f"Gateway '{gw_name}' came online",
+                outcome='executed',
+                device_name=gw_name,
+                device_mac=wifi_mac,
+                gateway=gw_name,
+                details={
+                    'ip_address': sender_ip,
+                    'radio_mac': radio_mac,
+                    'version_net': hello_data.get('version_net'),
+                    'version_radio': hello_data.get('version_radio'),
+                },
+            )
+        elif ip_changed_from is not None:
+            gw_name = self._resolve_gateway_name(sender_ip, radio_mac) or wifi_mac
+            event_inspector.emit(
+                'system',
+                'gateway_ip_changed',
+                f"Gateway '{gw_name}' IP changed: {ip_changed_from} -> {sender_ip}",
+                outcome='info',
+                device_name=gw_name,
+                device_mac=wifi_mac,
+                gateway=gw_name,
+                details={'old_ip': ip_changed_from, 'new_ip': sender_ip, 'radio_mac': radio_mac},
+            )
         
         # Check if net node has a pending OTA validation
         session = ota_manager.get_session(wifi_mac)
@@ -2628,11 +2686,10 @@ class NetworkServer:
             device_name=btn_name,
             device_mac=button_mac,
             device_type='remote' if is_remote else 'button',
-            gateway=sender_ip,
+            gateway=self._resolve_gateway_name(sender_ip, gateway_radio_mac),
             protocol=pkt_meta.get('protocol'),
             metrics={
                 'battery_mv': battery_mv,
-                'rssi': pkt_meta.get('rssi'),
             },
             details={
                 'action': action_str,
@@ -2732,6 +2789,16 @@ class NetworkServer:
                         
                         if success:
                             logger.info(f"✅ Cooldown command delivered to {sensor_mac}: {cooldown_seconds}s")
+                            sensor_label = (sensor or {}).get('name') or sensor_mac
+                            event_inspector.emit(
+                                'system',
+                                'config_pushed',
+                                f"Pushed motion cooldown ({cooldown_seconds}s) to {sensor_label}",
+                                outcome='executed',
+                                device_name=sensor_label,
+                                device_mac=sensor_mac,
+                                details={'setting': 'motion_cooldown', 'cooldown_seconds': cooldown_seconds},
+                            )
                             
                             # Clear the pending flag on successful delivery
                             def clear_flag(sensors_list):
@@ -2744,6 +2811,17 @@ class NetworkServer:
                             data_manager.update_json(FILE_MOTION_SENSORS, clear_flag)
                         else:
                             logger.warning(f"⚠️  Cooldown command failed to deliver to {sensor_mac}, will retry on next motion event")
+                            sensor_label = (sensor or {}).get('name') or sensor_mac
+                            event_inspector.emit(
+                                'system',
+                                'config_push_failed',
+                                f"Failed to push motion cooldown ({cooldown_seconds}s) to {sensor_label}",
+                                outcome='warning',
+                                device_name=sensor_label,
+                                device_mac=sensor_mac,
+                                reason='Delivery not confirmed; will retry on next motion event',
+                                details={'setting': 'motion_cooldown', 'cooldown_seconds': cooldown_seconds},
+                            )
                             
                     except Exception as e:
                         logger.error(f"Failed to send cooldown update to {sensor_mac}: {e}")
@@ -2762,12 +2840,11 @@ class NetworkServer:
             device_name=sensor_name,
             device_mac=sensor_mac,
             device_type='motion',
-            gateway=sender_ip,
+            gateway=self._resolve_gateway_name(sender_ip, gateway_radio_mac),
             protocol=pkt_meta.get('protocol'),
             metrics={
                 'battery_mv': battery_mv,
                 'light_level': light_level,
-                'rssi': pkt_meta.get('rssi'),
             },
             details={
                 'action': action_str,
@@ -2849,12 +2926,11 @@ class NetworkServer:
             device_name=door_name,
             device_mac=sensor_mac,
             device_type='door',
-            gateway=sender_ip,
+            gateway=self._resolve_gateway_name(sender_ip, gateway_radio_mac),
             protocol=pkt_meta.get('protocol'),
             metrics={
                 'battery_mv': battery_mv,
                 'light_level': light_level,
-                'rssi': pkt_meta.get('rssi'),
             },
             details={
                 'action': action_str,
@@ -2938,12 +3014,11 @@ class NetworkServer:
             device_name=d12_name,
             device_mac=device_mac,
             device_type='d12',
-            gateway=sender_ip,
+            gateway=self._resolve_gateway_name(sender_ip, gateway_radio_mac),
             protocol=pkt_meta.get('protocol'),
             metrics={
                 'battery_mv': battery_mv,
                 'confidence': confidence,
-                'rssi': pkt_meta.get('rssi'),
             },
             details={
                 'action': action_str,
@@ -2989,12 +3064,32 @@ class NetworkServer:
                     break
             return devices
 
+        d12_label = device.get('name') or device_mac
         try:
             if self.send_d12_retrigger_command(device_mac, retrigger_ms):
                 data_manager.update_json(FILE_D12_DEVICES, clear_flag)
                 logger.info(f"🎲 Pending re-trigger config pushed to {device_mac}")
+                event_inspector.emit(
+                    'system',
+                    'config_pushed',
+                    f"Pushed D12 re-trigger ({retrigger_ms} ms) to {d12_label}",
+                    outcome='executed',
+                    device_name=d12_label,
+                    device_mac=device_mac,
+                    details={'setting': 'd12_retrigger', 'retrigger_ms': retrigger_ms},
+                )
             else:
                 logger.warning(f"🎲 Re-trigger config push to {device_mac} did not confirm delivery; will retry on next check-in")
+                event_inspector.emit(
+                    'system',
+                    'config_push_failed',
+                    f"Failed to push D12 re-trigger ({retrigger_ms} ms) to {d12_label}",
+                    outcome='warning',
+                    device_name=d12_label,
+                    device_mac=device_mac,
+                    reason='Delivery not confirmed; will retry on next check-in',
+                    details={'setting': 'd12_retrigger', 'retrigger_ms': retrigger_ms},
+                )
         except Exception as e:
             logger.error(f"Failed to push pending D12 config to {device_mac}: {e}")
     
@@ -3097,14 +3192,17 @@ class NetworkServer:
         status_str = "✅ Delivered" if success else "❌ Failed"
         logger.info(f"📡 Report msgID={msg_id}: {target_mac} -> {status_str} (via {sender_ip})")
         
+        msg_tid, msg_tstart = event_inspector.pop_msg_trace(msg_id)
         event_inspector.emit(
             'system',
             'delivery_report',
             f"Delivery to {target_mac}: {'ACK' if success else 'FAILED'} (msgID={msg_id})",
             outcome='executed' if success else 'warning',
             device_mac=target_mac,
-            gateway=sender_ip,
+            gateway=self._resolve_gateway_name(sender_ip),
             details={'msg_id': msg_id, 'success': success},
+            trace_id=msg_tid,
+            trace_start=msg_tstart,
         )
         
         # Update pending delivery
@@ -3771,6 +3869,9 @@ class NetworkServer:
         Returns:
             True if packet sent successfully, False if all routes failed
         """
+        if msg_id is not None:
+            event_inspector.remember_msg_trace(msg_id)
+
         # Check if target is a gateway (WiFi MAC)
         is_gateway = False
         gateway_ip = None

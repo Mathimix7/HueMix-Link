@@ -1,12 +1,10 @@
 """Live Event & Automation Inspector blueprint."""
-from datetime import datetime, timezone
 import json
 import logging
 import queue
 from flask import Blueprint, Response, jsonify, render_template, request, stream_with_context
 from services.event_inspector import event_inspector
 from services.automation_service import automation_service
-from services.config_manager import config_manager
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +26,6 @@ def _get_live_state():
         }
 
     state['automation_running'] = bool(automation_service.is_initialized() and engine and engine.running)
-    state['dev_mode'] = bool(config_manager.get_dev_mode())
-    state['server_time'] = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
     return state
 
 
@@ -60,7 +56,6 @@ def api_get_events():
             'success': True,
             'events': events,
             'latest_id': latest_id,
-            'stats': event_inspector.get_stats(),
         })
     except Exception as e:
         logger.error(f"Error fetching inspector events: {e}", exc_info=True)
@@ -69,12 +64,11 @@ def api_get_events():
 
 @inspector_bp.route('/api/state', methods=['GET'])
 def api_get_state():
-    """Return active timers, cooldowns, preview lightstrips, and stats."""
+    """Return active timers, cooldowns, and preview lightstrips."""
     try:
         return jsonify({
             'success': True,
             'state': _get_live_state(),
-            'stats': event_inspector.get_stats(),
         })
     except Exception as e:
         logger.error(f"Error fetching inspector state: {e}", exc_info=True)
@@ -144,41 +138,3 @@ def api_disconnect_stream():
         client_id = str(body.get('client_id') or '').strip()[:64]
     disconnected = event_inspector.unsubscribe(client_id) if client_id else False
     return jsonify({'success': True, 'disconnected': disconnected})
-
-
-@inspector_bp.route('/api/clear', methods=['POST'])
-def api_clear_events():
-    """Clear the inspector event ring buffer."""
-    try:
-        event_inspector.clear()
-        return jsonify({
-            'success': True,
-            'stats': event_inspector.get_stats(),
-        })
-    except Exception as e:
-        logger.error(f"Error clearing inspector events: {e}", exc_info=True)
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-
-@inspector_bp.route('/api/export', methods=['GET'])
-def api_export_snapshot():
-    """Download a JSON snapshot of buffered events, active state, and stats."""
-    try:
-        events, latest_id = event_inspector.get_events(after_id=0, limit=1000)
-        payload = {
-            'exported_at': datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
-            'latest_id': latest_id,
-            'stats': event_inspector.get_stats(),
-            'active_state': _get_live_state(),
-            'events': events,
-        }
-        timestamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
-        filename = f"huemixlink-inspector-{timestamp}.json"
-        return Response(
-            json.dumps(payload, indent=2),
-            mimetype='application/json',
-            headers={'Content-Disposition': f'attachment; filename="{filename}"'},
-        )
-    except Exception as e:
-        logger.error(f"Error exporting inspector snapshot: {e}", exc_info=True)
-        return jsonify({'success': False, 'error': str(e)}), 500

@@ -14,6 +14,7 @@ from datetime import datetime
 from enum import Enum
 import re
 from services.data_manager import data_manager
+from services.event_inspector import event_inspector
 from constants import (
     FILE_OTA_SESSIONS, OTA_READY_TIMEOUT,
     OTA_POST_UPDATE_TIMEOUT, OTA_MAX_FIRMWARE_SIZE,
@@ -427,6 +428,30 @@ class OTAManager:
             
             logger.info(f"OTA {device_mac}: {old_state.value} → {new_state.value}" + 
                        (f" ({failure_reason})" if failure_reason else ""))
+            version_str = f"v{session.version[0]}.{session.version[1]}.{session.version[2]}" if getattr(session, 'version', None) else ''
+
+        if old_state != new_state:
+            outcome_map = {
+                OTAState.COMPLETE: 'executed',
+                OTAState.FAILED: 'error',
+                OTAState.ABORTED: 'warning',
+            }
+            outcome = outcome_map.get(new_state, 'info')
+            ver_part = f" {version_str}" if version_str else ""
+            event_inspector.emit(
+                'system',
+                f"ota_{new_state.value}",
+                f"OTA{ver_part} {device_mac}: {old_state.value} -> {new_state.value}",
+                outcome=outcome,
+                device_mac=device_mac,
+                reason=failure_reason,
+                details={
+                    'old_state': old_state.value,
+                    'new_state': new_state.value,
+                    'version': version_str or None,
+                    'device_type': session.device_type,
+                },
+            )
         
         self._save_sessions()
         if slot_released:

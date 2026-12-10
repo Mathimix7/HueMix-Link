@@ -58,6 +58,13 @@ class EventInspector:
         # Thread-local trace context: stack of (trace_id, start_monotonic)
         self._trace_local = threading.local()
 
+        # Short-lived correlation caches for cross-thread async hops:
+        # group_id -> (trace_id, trace_start_mono, recorded_mono)
+        # msg_id   -> (trace_id, trace_start_mono, recorded_mono)
+        self._corr_lock = threading.Lock()
+        self._group_traces: Dict[str, Tuple[str, float, float]] = {}
+        self._msg_traces: Dict[int, Tuple[str, float, float]] = {}
+
     def _get_trace_stack(self) -> List[Tuple[str, float]]:
         stack = getattr(self._trace_local, 'stack', None)
         if stack is None:
@@ -74,6 +81,59 @@ class EventInspector:
         """Return the monotonic start time of the active trace, if any."""
         stack = self._get_trace_stack()
         return stack[-1][1] if stack else None
+
+    def remember_group_trace(self, group_id: Optional[str]) -> None:
+        """Associate a Hue room/zone ID with the current thread's active trace for SSE echo correlation."""
+        if not group_id:
+            return
+        tid = self.current_trace_id()
+        tstart = self.current_trace_start()
+        if not tid or tstart is None:
+            return
+        now = time.monotonic()
+        with self._corr_lock:
+            self._group_traces[group_id] = (tid, tstart, now)
+
+    def get_recent_group_trace(self, group_id: Optional[str], max_age_s: float = 2.5) -> Tuple[Optional[str], Optional[float]]:
+        """Return (trace_id, trace_start) if we recently commanded this Hue group, else (None, None)."""
+        if not group_id:
+            return None, None
+        now = time.monotonic()
+        with self._corr_lock:
+            entry = self._group_traces.get(group_id)
+            if not entry:
+                return None, None
+            tid, tstart, recorded = entry
+            if (now - recorded) > max_age_s:
+                self._group_traces.pop(group_id, None)
+                return None, None
+            return tid, tstart
+
+    def remember_msg_trace(self, msg_id: Optional[int]) -> None:
+        """Associate an outbound ESP-NOW msg_id with the current trace for delivery report correlation."""
+        if msg_id is None:
+            return
+        tid = self.current_trace_id()
+        tstart = self.current_trace_start()
+        if not tid or tstart is None:
+            return
+        now = time.monotonic()
+        with self._corr_lock:
+            self._msg_traces[int(msg_id)] = (tid, tstart, now)
+
+    def pop_msg_trace(self, msg_id: Optional[int], max_age_s: float = 10.0) -> Tuple[Optional[str], Optional[float]]:
+        """Pop and return (trace_id, trace_start) for a recent outbound msg_id."""
+        if msg_id is None:
+            return None, None
+        now = time.monotonic()
+        with self._corr_lock:
+            entry = self._msg_traces.pop(int(msg_id), None)
+        if not entry:
+            return None, None
+        tid, tstart, recorded = entry
+        if (now - recorded) > max_age_s:
+            return None, None
+        return tid, tstart
 
     @contextmanager
     def trace(self, trace_id: Optional[str] = None, start_monotonic: Optional[float] = None):

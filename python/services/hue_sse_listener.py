@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Tuple
 from services import data_manager
 from services.hue_state_manager import hue_state_manager
 from services.hue_config_sync import sync_device_configs_with_hue
+from services.event_inspector import event_inspector
 from constants import FILE_BRIDGE
 
 # Disable SSL warnings for Hue Bridge self-signed certificate
@@ -44,6 +45,10 @@ class HueSSEListener:
         self._reconcile_timer: Optional[threading.Timer] = None
         self._reconcile_running = threading.Lock()
         self._topology_reconcile_delay = 2.0  # seconds
+
+        # Deduplicate bursty/duplicate grouped_light SSE echoes in the Event Inspector:
+        # owner_id -> (last_is_on, last_rounded_brightness, last_emit_mono)
+        self._last_group_sse_emit: Dict[str, Tuple[Optional[bool], Optional[int], float]] = {}
 
         logger.info("HueSSEListener initialized")
     
@@ -1055,18 +1060,71 @@ class HueSSEListener:
             
             # Only update if we have at least one field
             if is_on is not None or brightness is not None:
-                if owner_type == 'zone':
-                    hue_state_manager.update_zone(
-                        zone_id=owner_id,
-                        is_on=is_on,
-                        brightness=brightness
+                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(
+                    owner_id,
+                    is_on=is_on,
+                    brightness=brightness,
+                )
+                with event_inspector.trace(recent_tid, recent_tstart):
+                    state_obj = (
+                        hue_state_manager.get_zone_state(owner_id)
+                        if owner_type == 'zone'
+                        else hue_state_manager.get_room_state(owner_id)
                     )
-                else:
-                    hue_state_manager.update_room(
-                        room_id=owner_id,
-                        is_on=is_on,
-                        brightness=brightness
-                    )
+                    group_name = (state_obj or {}).get('name') or owner_id
+
+                    now_mono = time.monotonic()
+                    rounded_brightness = round(float(brightness)) if brightness is not None else None
+                    last_emit = self._last_group_sse_emit.get(owner_id)
+                    is_unchanged_sse = False
+                    if last_emit is not None:
+                        last_on, last_bright, _ = last_emit
+                        on_same = (is_on is None) or (is_on == last_on)
+                        bright_same = (rounded_brightness is None) or (rounded_brightness == last_bright)
+                        is_unchanged_sse = on_same and bright_same
+
+                    if not is_unchanged_sse:
+                        prev_on = last_emit[0] if last_emit else None
+                        prev_bright = last_emit[1] if last_emit else None
+                        # Reset remembered brightness on OFF without dimming so a subsequent ON to the same level still logs
+                        next_bright = (
+                            rounded_brightness
+                            if rounded_brightness is not None
+                            else (None if is_on is False else prev_bright)
+                        )
+                        self._last_group_sse_emit[owner_id] = (
+                            is_on if is_on is not None else prev_on,
+                            next_bright,
+                            now_mono,
+                        )
+                        parts = []
+                        if is_on is not None:
+                            parts.append('ON' if is_on else 'OFF')
+                        if brightness is not None:
+                            parts.append(f"{brightness:.0f}%")
+                        event_inspector.emit(
+                            'hue',
+                            'hue_sse_group_update',
+                            f"Hue SSE: {group_name} -> {' '.join(parts)}",
+                            outcome='info',
+                            target_name=group_name,
+                            target_id=owner_id,
+                            target_type=owner_type or 'room',
+                            metrics={'brightness_pct': round(brightness, 1) if brightness is not None else None},
+                            details={'is_on': is_on, 'brightness': brightness, 'grouped_light_id': grouped_light_id},
+                        )
+                    if owner_type == 'zone':
+                        hue_state_manager.update_zone(
+                            zone_id=owner_id,
+                            is_on=is_on,
+                            brightness=brightness
+                        )
+                    else:
+                        hue_state_manager.update_room(
+                            room_id=owner_id,
+                            is_on=is_on,
+                            brightness=brightness
+                        )
         
         except Exception as e:
             logger.error(f"Error processing grouped_light update {grouped_light_id}: {e}", exc_info=True)
@@ -1116,16 +1174,38 @@ class HueSSEListener:
             
             # If we have a group, update its active scene
             if group_id:
-                if group_type == 'zone':
-                    hue_state_manager.set_zone_scene(
-                        zone_id=group_id,
-                        scene_id=scene_id
+                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(
+                    group_id,
+                    scene_id=scene_id,
+                )
+                with event_inspector.trace(recent_tid, recent_tstart):
+                    state_obj = (
+                        hue_state_manager.get_zone_state(group_id)
+                        if group_type == 'zone'
+                        else hue_state_manager.get_room_state(group_id)
                     )
-                else:
-                    hue_state_manager.set_room_scene(
-                        room_id=group_id,
-                        scene_id=scene_id
+                    group_name = (state_obj or {}).get('name') or group_id
+                    scene_name = (scene_info or {}).get('name') or scene_id
+                    event_inspector.emit(
+                        'hue',
+                        'hue_sse_scene_update',
+                        f"Hue SSE: Scene '{scene_name}' {active_status} in {group_name}",
+                        outcome='info',
+                        target_name=group_name,
+                        target_id=group_id,
+                        target_type=group_type or 'room',
+                        details={'scene_id': scene_id, 'scene_name': scene_name, 'status': active_status},
                     )
+                    if group_type == 'zone':
+                        hue_state_manager.set_zone_scene(
+                            zone_id=group_id,
+                            scene_id=scene_id
+                        )
+                    else:
+                        hue_state_manager.set_room_scene(
+                            room_id=group_id,
+                            scene_id=scene_id
+                        )
                 logger.info(f"Set scene {scene_id} as active for {group_type} {group_id}")
             else:
                 logger.warning(f"Could not determine owning group for scene {scene_id}")

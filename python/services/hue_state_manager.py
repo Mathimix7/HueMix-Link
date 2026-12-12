@@ -650,6 +650,37 @@ class HueStateManager:
         """Get all zone states."""
         with self._lock:
             return {zid: state.copy() for zid, state in self._zones.items()}
+
+    def get_overlapping_group_ids(self, group_id: str, group_type: str = 'room') -> List[str]:
+        """Return IDs of other rooms/zones that share at least one light with this group."""
+        with self._lock:
+            source_group = (
+                self._zones.get(group_id)
+                if group_type == 'zone'
+                else self._rooms.get(group_id)
+            )
+            if not source_group:
+                return []
+            light_ids = set(source_group.get('lights') or [])
+            if not light_ids:
+                return []
+
+            overlapping: List[str] = []
+            seen = {group_id}
+
+            for lid in light_ids:
+                light_state = self._lights.get(lid)
+                if light_state:
+                    rid = light_state.get('room_id')
+                    if rid and rid not in seen:
+                        seen.add(rid)
+                        overlapping.append(rid)
+                for zid in self._light_to_zones.get(lid, []):
+                    if zid not in seen:
+                        seen.add(zid)
+                        overlapping.append(zid)
+
+            return overlapping
     
     def remove_zone(self, zone_id: str) -> bool:
         """Remove a zone from state tracking.

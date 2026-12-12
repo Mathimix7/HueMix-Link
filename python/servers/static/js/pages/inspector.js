@@ -42,7 +42,6 @@ const state = {
         motion_timers: [],
         door_timers: [],
         manual_off_cooldowns: [],
-        button_cycles: [],
         preview_lightstrips: [],
         automation_running: false,
     },
@@ -124,15 +123,15 @@ function updateConnectionBadge(mode) {
     if (!badge || !dot || !label) return;
 
     if (mode === 'sse') {
-        badge.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 inspector-pulse';
         label.textContent = 'Live (SSE)';
     } else if (mode === 'polling') {
-        badge.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200';
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200';
         dot.className = 'w-2 h-2 rounded-full bg-blue-500 inspector-pulse';
         label.textContent = 'Live (Polling)';
     } else {
-        badge.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200';
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200';
         dot.className = 'w-2 h-2 rounded-full bg-gray-400';
         label.textContent = 'Connecting...';
     }
@@ -160,10 +159,10 @@ function renderActiveState() {
 
     if (enginePill) {
         if (ls.automation_running) {
-            enginePill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+            enginePill.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
             enginePill.textContent = 'Engine Running';
         } else {
-            enginePill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+            enginePill.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
             enginePill.textContent = 'Engine Idle';
         }
     }
@@ -218,23 +217,6 @@ function renderActiveState() {
                 </div>
                 <div class="text-xs font-semibold text-gray-900 truncate mt-1">${escapeHtml(c.group_name || c.group_id)}</div>
                 <div class="text-[11px] text-gray-500 truncate">Motion suppressed</div>
-            </div>
-        `);
-    }
-
-    for (const b of (ls.button_cycles || [])) {
-        const rem = b.expires_at_ms ? Math.max(0, (b.expires_at_ms - nowMs) / 1000) : b.remaining_seconds;
-        if (rem <= 0) continue;
-        cards.push(`
-            <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wide flex items-center gap-1">
-                        <i class="fas fa-sync"></i>Scene Cycle
-                    </span>
-                    <span class="font-mono text-sm font-bold text-indigo-800">${formatSeconds(rem)}</span>
-                </div>
-                <div class="text-xs font-semibold text-gray-900 truncate mt-1">Scene #${escapeHtml(b.scene_index)}</div>
-                <div class="text-[11px] text-gray-500 truncate">${escapeHtml(b.button_mac)}</div>
             </div>
         `);
     }
@@ -394,7 +376,7 @@ function renderSingleRow(ev) {
     const isExpanded = state.expandedIds.has(ev.id);
 
     return `
-        <div class="px-4 py-2.5 hover:bg-gray-50/80 transition-colors cursor-pointer" onclick="toggleEventExpand(${ev.id})">
+        <div class="px-6 py-3 hover:bg-gray-50/80 transition-colors cursor-pointer" onclick="toggleEventExpand(${ev.id})">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-2 min-w-0 flex-1">
                     <span class="w-2 h-2 rounded-full shrink-0 mt-1.5 ${out.dot}" title="${escapeHtml(out.label)}"></span>
@@ -449,7 +431,7 @@ function renderTraceRow(groupEvents) {
     return `
         <div class="${isOpen ? 'bg-gray-50/50' : ''}">
             <!-- Collapsed / Header 1-line summary -->
-            <div class="px-4 py-2.5 hover:bg-gray-50 transition-colors cursor-pointer" onclick="toggleTraceExpand('${escapeHtml(traceId)}')">
+            <div class="px-6 py-3 hover:bg-gray-50 transition-colors cursor-pointer" onclick="toggleTraceExpand('${escapeHtml(traceId)}')">
                 <div class="flex items-center justify-between gap-3 flex-wrap">
                     <div class="flex items-center gap-2 min-w-0 flex-1">
                         <span class="w-2 h-2 rounded-full shrink-0 ${outMeta.dot}" title="${escapeHtml(outMeta.label)}"></span>
@@ -474,7 +456,7 @@ function renderTraceRow(groupEvents) {
 
             <!-- Flat, borderless expanded step list -->
             ${isOpen ? `
-                <div class="px-4 pb-3 pt-0.5 pl-[34px]">
+                <div class="px-6 pb-3.5 pt-0.5 pl-[42px]">
                     <div class="trace-steps-list space-y-1">
                         ${groupEvents.map((ev, idx) => {
                             const c = getBadgeMeta(ev);
@@ -536,19 +518,18 @@ function renderEvents() {
     for (const ev of filtered) {
         if (ev.trace_id) {
             if (!traceMap.has(ev.trace_id)) {
-                const entry = { type: 'trace', trace_id: ev.trace_id, events: [], lastId: ev.id };
+                const entry = { type: 'trace', trace_id: ev.trace_id, events: [], firstId: ev.id };
                 traceMap.set(ev.trace_id, entry);
                 items.push(entry);
             }
             const entry = traceMap.get(ev.trace_id);
             entry.events.push(ev);
-            entry.lastId = ev.id;
         } else {
-            items.push({ type: 'single', event: ev, lastId: ev.id });
+            items.push({ type: 'single', event: ev, firstId: ev.id });
         }
     }
 
-    items.sort((a, b) => b.lastId - a.lastId);
+    items.sort((a, b) => b.firstId - a.firstId);
     container.innerHTML = items.map(item => {
         if (item.type === 'single') return renderSingleRow(item.event);
         if (item.events.length === 1) return renderSingleRow(item.events[0]);
@@ -584,11 +565,11 @@ function setViewMode(mode) {
     const timelineBtn = document.getElementById('view-timeline-btn');
     if (tracesBtn && timelineBtn) {
         if (mode === 'traces') {
-            tracesBtn.className = 'px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors bg-teal-600 text-white';
-            timelineBtn.className = 'px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100';
+            tracesBtn.className = 'px-4 py-2 text-sm font-medium inline-flex items-center transition-colors bg-emerald-600 text-white';
+            timelineBtn.className = 'px-4 py-2 text-sm font-medium inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100';
         } else {
-            timelineBtn.className = 'px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors bg-teal-600 text-white';
-            tracesBtn.className = 'px-3 py-1.5 text-xs font-semibold inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100';
+            timelineBtn.className = 'px-4 py-2 text-sm font-medium inline-flex items-center transition-colors bg-emerald-600 text-white';
+            tracesBtn.className = 'px-4 py-2 text-sm font-medium inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100';
         }
     }
     renderEvents();

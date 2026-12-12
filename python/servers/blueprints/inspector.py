@@ -21,7 +21,6 @@ def _get_live_state():
             'motion_timers': [],
             'door_timers': [],
             'manual_off_cooldowns': [],
-            'button_cycles': [],
             'preview_lightstrips': [],
         }
 

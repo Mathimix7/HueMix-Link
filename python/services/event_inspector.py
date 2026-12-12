@@ -59,10 +59,10 @@ class EventInspector:
         self._trace_local = threading.local()
 
         # Short-lived correlation caches for cross-thread async hops:
-        # group_id -> (trace_id, trace_start_mono, recorded_mono)
+        # group_id -> list of recent trace dicts (newest last) for value-aware SSE echo correlation
         # msg_id   -> (trace_id, trace_start_mono, recorded_mono)
         self._corr_lock = threading.Lock()
-        self._group_traces: Dict[str, Tuple[str, float, float]] = {}
+        self._group_traces: Dict[str, List[Dict[str, Any]]] = {}
         self._msg_traces: Dict[int, Tuple[str, float, float]] = {}
 
     def _get_trace_stack(self) -> List[Tuple[str, float]]:
@@ -82,7 +82,14 @@ class EventInspector:
         stack = self._get_trace_stack()
         return stack[-1][1] if stack else None
 
-    def remember_group_trace(self, group_id: Optional[str]) -> None:
+    def remember_group_trace(
+        self,
+        group_id: Optional[str],
+        *,
+        expected_scene_id: Optional[str] = None,
+        expected_is_on: Optional[bool] = None,
+        expected_brightness: Optional[float] = None,
+    ) -> None:
         """Associate a Hue room/zone ID with the current thread's active trace for SSE echo correlation."""
         if not group_id:
             return
@@ -91,23 +98,64 @@ class EventInspector:
         if not tid or tstart is None:
             return
         now = time.monotonic()
+        entry: Dict[str, Any] = {
+            'tid': tid,
+            'tstart': tstart,
+            'recorded': now,
+            'scene_id': expected_scene_id,
+            'is_on': expected_is_on,
+            'brightness': float(expected_brightness) if expected_brightness is not None else None,
+        }
         with self._corr_lock:
-            self._group_traces[group_id] = (tid, tstart, now)
+            entries = self._group_traces.get(group_id, [])
+            # Keep only recent entries (10s cap) and at most 8 per group
+            entries = [e for e in entries if (now - e['recorded']) <= 10.0][-7:]
+            entries.append(entry)
+            self._group_traces[group_id] = entries
 
-    def get_recent_group_trace(self, group_id: Optional[str], max_age_s: float = 2.5) -> Tuple[Optional[str], Optional[float]]:
-        """Return (trace_id, trace_start) if we recently commanded this Hue group, else (None, None)."""
+    def get_recent_group_trace(
+        self,
+        group_id: Optional[str],
+        max_age_s: float = 5.0,
+        *,
+        scene_id: Optional[str] = None,
+        is_on: Optional[bool] = None,
+        brightness: Optional[float] = None,
+    ) -> Tuple[Optional[str], Optional[float]]:
+        """Return (trace_id, trace_start) for a recently commanded Hue group, preferring value matches."""
         if not group_id:
             return None, None
         now = time.monotonic()
         with self._corr_lock:
-            entry = self._group_traces.get(group_id)
-            if not entry:
+            entries = self._group_traces.get(group_id)
+            if not entries:
                 return None, None
-            tid, tstart, recorded = entry
-            if (now - recorded) > max_age_s:
+            fresh = [e for e in entries if (now - e['recorded']) <= max_age_s]
+            if not fresh:
                 self._group_traces.pop(group_id, None)
                 return None, None
-            return tid, tstart
+            self._group_traces[group_id] = fresh
+
+            # Prefer value-aware match (newest first) so delayed SSE echoes attach to the right command
+            if scene_id is not None:
+                for e in reversed(fresh):
+                    if e['scene_id'] == scene_id:
+                        return e['tid'], e['tstart']
+
+            if is_on is not None:
+                for e in reversed(fresh):
+                    if e['is_on'] is is_on:
+                        return e['tid'], e['tstart']
+
+            if brightness is not None:
+                bval = float(brightness)
+                for e in reversed(fresh):
+                    if e['brightness'] is not None and abs(e['brightness'] - bval) <= 2.5:
+                        return e['tid'], e['tstart']
+
+            # Fallback to most recent command on this group
+            latest = fresh[-1]
+            return latest['tid'], latest['tstart']
 
     def remember_msg_trace(self, msg_id: Optional[int]) -> None:
         """Associate an outbound ESP-NOW msg_id with the current trace for delivery report correlation."""

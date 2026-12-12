@@ -46,6 +46,10 @@ class HueSSEListener:
         self._reconcile_running = threading.Lock()
         self._topology_reconcile_delay = 2.0  # seconds
 
+        # Deduplicate bursty/duplicate grouped_light SSE echoes in the Event Inspector:
+        # owner_id -> (last_is_on, last_rounded_brightness, last_emit_mono)
+        self._last_group_sse_emit: Dict[str, Tuple[Optional[bool], Optional[int], float]] = {}
+
         logger.info("HueSSEListener initialized")
     
     def start(self, hue_controller=None):
@@ -1056,7 +1060,11 @@ class HueSSEListener:
             
             # Only update if we have at least one field
             if is_on is not None or brightness is not None:
-                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(owner_id)
+                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(
+                    owner_id,
+                    is_on=is_on,
+                    brightness=brightness,
+                )
                 with event_inspector.trace(recent_tid, recent_tstart):
                     state_obj = (
                         hue_state_manager.get_zone_state(owner_id)
@@ -1064,22 +1072,47 @@ class HueSSEListener:
                         else hue_state_manager.get_room_state(owner_id)
                     )
                     group_name = (state_obj or {}).get('name') or owner_id
-                    parts = []
-                    if is_on is not None:
-                        parts.append('ON' if is_on else 'OFF')
-                    if brightness is not None:
-                        parts.append(f"{brightness:.0f}%")
-                    event_inspector.emit(
-                        'hue',
-                        'hue_sse_group_update',
-                        f"Hue SSE: {group_name} -> {' '.join(parts)}",
-                        outcome='info',
-                        target_name=group_name,
-                        target_id=owner_id,
-                        target_type=owner_type or 'room',
-                        metrics={'brightness_pct': round(brightness, 1) if brightness is not None else None},
-                        details={'is_on': is_on, 'brightness': brightness, 'grouped_light_id': grouped_light_id},
-                    )
+
+                    now_mono = time.monotonic()
+                    rounded_brightness = round(float(brightness)) if brightness is not None else None
+                    last_emit = self._last_group_sse_emit.get(owner_id)
+                    is_unchanged_sse = False
+                    if last_emit is not None:
+                        last_on, last_bright, _ = last_emit
+                        on_same = (is_on is None) or (is_on == last_on)
+                        bright_same = (rounded_brightness is None) or (rounded_brightness == last_bright)
+                        is_unchanged_sse = on_same and bright_same
+
+                    if not is_unchanged_sse:
+                        prev_on = last_emit[0] if last_emit else None
+                        prev_bright = last_emit[1] if last_emit else None
+                        # Reset remembered brightness on OFF without dimming so a subsequent ON to the same level still logs
+                        next_bright = (
+                            rounded_brightness
+                            if rounded_brightness is not None
+                            else (None if is_on is False else prev_bright)
+                        )
+                        self._last_group_sse_emit[owner_id] = (
+                            is_on if is_on is not None else prev_on,
+                            next_bright,
+                            now_mono,
+                        )
+                        parts = []
+                        if is_on is not None:
+                            parts.append('ON' if is_on else 'OFF')
+                        if brightness is not None:
+                            parts.append(f"{brightness:.0f}%")
+                        event_inspector.emit(
+                            'hue',
+                            'hue_sse_group_update',
+                            f"Hue SSE: {group_name} -> {' '.join(parts)}",
+                            outcome='info',
+                            target_name=group_name,
+                            target_id=owner_id,
+                            target_type=owner_type or 'room',
+                            metrics={'brightness_pct': round(brightness, 1) if brightness is not None else None},
+                            details={'is_on': is_on, 'brightness': brightness, 'grouped_light_id': grouped_light_id},
+                        )
                     if owner_type == 'zone':
                         hue_state_manager.update_zone(
                             zone_id=owner_id,
@@ -1141,7 +1174,10 @@ class HueSSEListener:
             
             # If we have a group, update its active scene
             if group_id:
-                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(group_id)
+                recent_tid, recent_tstart = event_inspector.get_recent_group_trace(
+                    group_id,
+                    scene_id=scene_id,
+                )
                 with event_inspector.trace(recent_tid, recent_tstart):
                     state_obj = (
                         hue_state_manager.get_zone_state(group_id)

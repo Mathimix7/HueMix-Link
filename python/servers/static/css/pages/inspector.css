@@ -14,9 +14,14 @@
 }
 
 .inspector-chip.active {
-    background-color: #0f766e;
+    background-color: #059669;
     color: #ffffff;
-    border-color: #0f766e;
+    border-color: #059669;
+}
+
+.inspector-chip.active:hover {
+    background-color: #047857;
+    border-color: #047857;
 }
 
 .trace-steps-list {

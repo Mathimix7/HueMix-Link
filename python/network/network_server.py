@@ -3192,19 +3192,6 @@ class NetworkServer:
         status_str = "✅ Delivered" if success else "❌ Failed"
         logger.info(f"📡 Report msgID={msg_id}: {target_mac} -> {status_str} (via {sender_ip})")
         
-        msg_tid, msg_tstart = event_inspector.pop_msg_trace(msg_id)
-        event_inspector.emit(
-            'system',
-            'delivery_report',
-            f"Delivery to {target_mac}: {'ACK' if success else 'FAILED'} (msgID={msg_id})",
-            outcome='executed' if success else 'warning',
-            device_mac=target_mac,
-            gateway=self._resolve_gateway_name(sender_ip),
-            details={'msg_id': msg_id, 'success': success},
-            trace_id=msg_tid,
-            trace_start=msg_tstart,
-        )
-        
         # Update pending delivery
         with self._delivery_lock:
             if msg_id in self._pending_deliveries:
@@ -3869,9 +3856,6 @@ class NetworkServer:
         Returns:
             True if packet sent successfully, False if all routes failed
         """
-        if msg_id is not None:
-            event_inspector.remember_msg_trace(msg_id)
-
         # Check if target is a gateway (WiFi MAC)
         is_gateway = False
         gateway_ip = None

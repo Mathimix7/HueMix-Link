@@ -87,6 +87,12 @@ class AutomationEngine:
         # Preview mode tracking: set of lightstrip MAC addresses currently in preview mode
         self._preview_mode_lightstrips: set = set()
         self._preview_lock = threading.RLock()
+
+        # Short-lived optimistic brightness target cache for rapid clicks/holds:
+        # group_id -> (target_brightness, recorded_monotonic)
+        self._brightness_targets: Dict[str, Tuple[float, float]] = {}
+        self._brightness_lock = threading.Lock()
+        self._brightness_cache_ttl = 1.5
         
         # Running state
         self.running = False
@@ -658,10 +664,18 @@ class AutomationEngine:
             self._cancel_motion_timers_for_group(group_id)
 
         # Activate scene via API
+        self._invalidate_brightness_target(group_id)
+        group_state_before = self._get_group_state(group_id, target_type)
+        was_off = bool(group_state_before and group_state_before.get('is_on') is False)
         payload = {
             'recall': {'action': 'active'}
         }
-        event_inspector.remember_group_trace(group_id)
+        self._remember_group_trace(
+            group_id,
+            target_type,
+            expected_scene_id=scene_id,
+            expected_is_on=True if was_off else None,
+        )
         group_name = self._resolve_group_name(group_id, target_type)
         scene_name = self._resolve_scene_name(scene_id)
         t0 = time.monotonic()
@@ -779,8 +793,9 @@ class AutomationEngine:
             logger.error(f"Cannot turn off {target_type} {group_id}: grouped_light could not be resolved")
             return
 
+        self._invalidate_brightness_target(group_id)
         payload = {'on': {'on': False}}
-        event_inspector.remember_group_trace(group_id)
+        self._remember_group_trace(group_id, target_type, expected_is_on=False)
         group_name = self._resolve_group_name(group_id, target_type)
         t0 = time.monotonic()
         try:
@@ -837,8 +852,9 @@ class AutomationEngine:
             logger.error(f"Cannot turn on {target_type} {group_id}: grouped_light could not be resolved")
             return
 
+        self._invalidate_brightness_target(group_id)
         payload = {'on': {'on': True}}
-        event_inspector.remember_group_trace(group_id)
+        self._remember_group_trace(group_id, target_type, expected_is_on=True)
         group_name = self._resolve_group_name(group_id, target_type)
         t0 = time.monotonic()
         try:
@@ -873,6 +889,53 @@ class AutomationEngine:
         
         logger.info(f"Turned on {target_type} {group_id}")
     
+    def _remember_group_trace(
+        self,
+        group_id: str,
+        target_type: str = 'room',
+        *,
+        expected_scene_id: Optional[str] = None,
+        expected_is_on: Optional[bool] = None,
+        expected_brightness: Optional[float] = None,
+    ):
+        """Remember active trace for this group and any overlapping rooms/zones."""
+        event_inspector.remember_group_trace(
+            group_id,
+            expected_scene_id=expected_scene_id,
+            expected_is_on=expected_is_on,
+            expected_brightness=expected_brightness,
+        )
+        for related_id in hue_state_manager.get_overlapping_group_ids(group_id, target_type):
+            event_inspector.remember_group_trace(
+                related_id,
+                expected_is_on=expected_is_on,
+            )
+
+    def _get_cached_brightness_target(self, group_id: str, target_type: str) -> Optional[float]:
+        """Return recent optimistic target brightness if valid and group is not known to be off."""
+        group_state = self._get_group_state(group_id, target_type)
+        if group_state and group_state.get('is_on') is False:
+            self._invalidate_brightness_target(group_id)
+            return None
+        now = time.monotonic()
+        with self._brightness_lock:
+            entry = self._brightness_targets.get(group_id)
+            if not entry:
+                return None
+            target_brightness, recorded = entry
+            if (now - recorded) > self._brightness_cache_ttl:
+                self._brightness_targets.pop(group_id, None)
+                return None
+            return target_brightness
+
+    def _set_brightness_target(self, group_id: str, brightness: float):
+        with self._brightness_lock:
+            self._brightness_targets[group_id] = (float(brightness), time.monotonic())
+
+    def _invalidate_brightness_target(self, group_id: str):
+        with self._brightness_lock:
+            self._brightness_targets.pop(group_id, None)
+
     def _adjust_group_brightness(self, group_id: str, target_type: str, direction: int):
         """Adjust room/zone brightness.
         
@@ -881,38 +944,145 @@ class AutomationEngine:
             target_type: 'room' or 'zone'
             direction: 1 for increase, -1 for decrease
         """
-        # Local brightness changes from buttons/remotes are explicit manual intent.
-        # Cancel pending motion timers immediately rather than waiting for SSE updates.
-        self._cancel_motion_timers_for_group(group_id)
-        event_inspector.remember_group_trace(group_id)
+        group_name = self._resolve_group_name(group_id, target_type)
+        direction_str = 'up' if direction > 0 else 'down'
 
-        # Get group to find grouped_light
-        group = self.hue.get_group(group_id, target_type)
-        services = group.get('services', [])
-        
-        grouped_light_id = None
-        for service in services:
-            if service.get('rtype') == 'grouped_light':
-                grouped_light_id = service.get('rid')
-                break
-        
+        grouped_light_id = self._resolve_grouped_light_id(group_id, target_type)
         if not grouped_light_id:
-            raise ValueError(f"No grouped_light found for {target_type} {group_id}")
-        
-        # Get current brightness
-        grouped_light = self.hue.get_grouped_light(grouped_light_id)
-        current_brightness = grouped_light.get('dimming', {}).get('brightness', 50.0)
-        
+            err_msg = f"No grouped_light found for {target_type} {group_id}"
+            event_inspector.emit(
+                'hue',
+                'brightness_error',
+                f"Failed to adjust brightness {direction_str} in {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                reason=err_msg,
+                details={'direction': direction_str},
+            )
+            raise ValueError(err_msg)
+
+        # Use short-lived optimistic target during rapid clicks/holds to avoid reading
+        # stale mid-transition brightness from the bridge; otherwise query live state.
+        cached_brightness = self._get_cached_brightness_target(group_id, target_type)
+        if cached_brightness is not None:
+            current_brightness = cached_brightness
+        else:
+            try:
+                grouped_light = self.hue.get_grouped_light(grouped_light_id)
+            except Exception as e:
+                event_inspector.emit(
+                    'hue',
+                    'brightness_error',
+                    f"Failed to read brightness state for {group_name}",
+                    outcome='error',
+                    target_name=group_name,
+                    target_id=group_id,
+                    target_type=target_type,
+                    reason=str(e),
+                    details={'direction': direction_str, 'grouped_light_id': grouped_light_id},
+                )
+                raise
+
+            is_on = grouped_light.get('on', {}).get('on')
+            if is_on is False:
+                logger.info(f"Skipping brightness {direction_str} in {target_type} {group_id} ({group_name}): lights are off")
+                event_inspector.emit(
+                    'hue',
+                    'brightness_skipped',
+                    f"Skipped brightness {direction_str} in {group_name}: lights are off",
+                    outcome='skipped',
+                    target_name=group_name,
+                    target_id=group_id,
+                    target_type=target_type,
+                    reason='Lights are currently off',
+                    details={'direction': direction_str, 'grouped_light_id': grouped_light_id},
+                )
+                return
+
+            current_brightness = grouped_light.get('dimming', {}).get('brightness', 50.0)
+
         # Calculate new brightness (adjust by 10%)
         adjustment = 10.0 * direction
         new_brightness = max(1.0, min(100.0, current_brightness + adjustment))
-        
+
+        if abs(new_brightness - current_brightness) < 0.05:
+            limit_label = 'maximum' if direction > 0 else 'minimum'
+            logger.debug(
+                f"Skipping brightness {direction_str} in {target_type} {group_id} ({group_name}): "
+                f"already at {limit_label} ({current_brightness:.1f}%)"
+            )
+            event_inspector.emit(
+                'hue',
+                'brightness_skipped',
+                f"Skipped brightness {direction_str} in {group_name}: already at {limit_label} ({current_brightness:.0f}%)",
+                outcome='skipped',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                reason=f"Already at {limit_label} brightness ({current_brightness:.0f}%)",
+                metrics={'brightness_pct': round(current_brightness, 1)},
+                details={
+                    'direction': direction_str,
+                    'current_brightness': round(current_brightness, 1),
+                    'grouped_light_id': grouped_light_id,
+                },
+            )
+            return
+
+        # Local brightness changes from buttons/remotes are explicit manual intent.
+        # Cancel pending motion timers immediately rather than waiting for SSE updates.
+        self._cancel_motion_timers_for_group(group_id)
+        self._remember_group_trace(group_id, target_type, expected_brightness=new_brightness)
+
         # Set new brightness
         payload = {
             'dimming': {'brightness': new_brightness}
         }
-        self.hue._put_resource('grouped_light', grouped_light_id, payload)
-        
+        t0 = time.monotonic()
+        try:
+            self.hue._put_resource('grouped_light', grouped_light_id, payload)
+        except Exception as e:
+            self._invalidate_brightness_target(group_id)
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            event_inspector.emit(
+                'hue',
+                'brightness_error',
+                f"Failed to adjust brightness {direction_str} in {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                metrics={'latency_ms': latency_ms},
+                reason=str(e),
+                details={
+                    'direction': direction_str,
+                    'previous_brightness': round(current_brightness, 1),
+                    'target_brightness': round(new_brightness, 1),
+                    'grouped_light_id': grouped_light_id,
+                },
+            )
+            raise
+
+        self._set_brightness_target(group_id, new_brightness)
+        latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        event_inspector.emit(
+            'hue',
+            'brightness_adjusted',
+            f"Brightness {direction_str} in {group_name}: {current_brightness:.0f}% -> {new_brightness:.0f}% ({latency_ms} ms)",
+            outcome='executed',
+            target_name=group_name,
+            target_id=group_id,
+            target_type=target_type,
+            metrics={'latency_ms': latency_ms, 'brightness_pct': round(new_brightness, 1)},
+            details={
+                'direction': direction_str,
+                'previous_brightness': round(current_brightness, 1),
+                'new_brightness': round(new_brightness, 1),
+                'grouped_light_id': grouped_light_id,
+            },
+        )
         logger.debug(f"{target_type.capitalize()} {group_id} brightness: {current_brightness:.1f}% -> {new_brightness:.1f}%")
     
     def _dim_group_brightness(self, group_id: str, target_type: str, dim_percentage: float = 0.5):
@@ -923,32 +1093,90 @@ class AutomationEngine:
             target_type: 'room' or 'zone'
             dim_percentage: Percentage to dim (0.5 = 50% brightness)
         """
-        # Get group to find grouped_light
-        group = self.hue.get_group(group_id, target_type)
-        services = group.get('services', [])
-        
-        grouped_light_id = None
-        for service in services:
-            if service.get('rtype') == 'grouped_light':
-                grouped_light_id = service.get('rid')
-                break
-        
+        group_name = self._resolve_group_name(group_id, target_type)
+        grouped_light_id = self._resolve_grouped_light_id(group_id, target_type)
         if not grouped_light_id:
-            raise ValueError(f"No grouped_light found for {target_type} {group_id}")
-        
+            err_msg = f"No grouped_light found for {target_type} {group_id}"
+            event_inspector.emit(
+                'hue',
+                'brightness_error',
+                f"Failed to dim {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                reason=err_msg,
+            )
+            raise ValueError(err_msg)
+
         # Get current brightness
         grouped_light = self.hue.get_grouped_light(grouped_light_id)
+        if grouped_light.get('on', {}).get('on') is False:
+            logger.info(f"Skipping dim in {target_type} {group_id} ({group_name}): lights are off")
+            event_inspector.emit(
+                'hue',
+                'brightness_skipped',
+                f"Skipped dimming {group_name}: lights are off",
+                outcome='skipped',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                reason='Lights are currently off',
+                details={'grouped_light_id': grouped_light_id},
+            )
+            return
+
         current_brightness = grouped_light.get('dimming', {}).get('brightness', 50.0)
-        
+
         # Calculate dimmed brightness
         new_brightness = max(1.0, current_brightness * dim_percentage)
-        
+
         # Set new brightness
         payload = {
             'dimming': {'brightness': new_brightness}
         }
-        self.hue._put_resource('grouped_light', grouped_light_id, payload)
-        
+        self._remember_group_trace(group_id, target_type, expected_brightness=new_brightness)
+        t0 = time.monotonic()
+        try:
+            self.hue._put_resource('grouped_light', grouped_light_id, payload)
+        except Exception as e:
+            self._invalidate_brightness_target(group_id)
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            event_inspector.emit(
+                'hue',
+                'brightness_error',
+                f"Failed to dim {group_name}",
+                outcome='error',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                metrics={'latency_ms': latency_ms},
+                reason=str(e),
+                details={
+                    'previous_brightness': round(current_brightness, 1),
+                    'target_brightness': round(new_brightness, 1),
+                    'grouped_light_id': grouped_light_id,
+                },
+            )
+            raise
+
+        self._set_brightness_target(group_id, new_brightness)
+        latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        event_inspector.emit(
+            'hue',
+            'brightness_dimmed',
+            f"Dimmed {group_name}: {current_brightness:.0f}% -> {new_brightness:.0f}% ({latency_ms} ms)",
+            outcome='executed',
+            target_name=group_name,
+            target_id=group_id,
+            target_type=target_type,
+            metrics={'latency_ms': latency_ms, 'brightness_pct': round(new_brightness, 1)},
+            details={
+                'previous_brightness': round(current_brightness, 1),
+                'new_brightness': round(new_brightness, 1),
+                'grouped_light_id': grouped_light_id,
+            },
+        )
         logger.info(f"{target_type.capitalize()} {group_id} dimmed: {current_brightness:.1f}% -> {new_brightness:.1f}%")
     
     # ===== Motion Sensor Event Handling =====
@@ -2093,6 +2321,8 @@ class AutomationEngine:
         current_scene = group_state.get('current_scene_id')
         current_brightness = group_state.get('avg_brightness')
         current_is_on = bool(group_state.get('is_on'))
+        if not current_is_on:
+            self._invalidate_brightness_target(group_id)
         previous_scene = previous.get('current_scene_id')
         previous_brightness = previous.get('avg_brightness')
         previous_is_on = previous.get('is_on')
@@ -2850,7 +3080,7 @@ class AutomationEngine:
         if not scene_id:
             return ''
         try:
-            scene = hue_state_manager.get_scene(scene_id)
+            scene = hue_state_manager.get_scene_info(scene_id)
             if scene and scene.get('name'):
                 return scene['name']
         except Exception:
@@ -2914,19 +3144,6 @@ class AutomationEngine:
                         'expires_at_ms': int(expires_at * 1000) if expires_at else None,
                     })
 
-        button_cycles = []
-        with self._button_lock:
-            for btn_mac, state in self._button_states.items():
-                last_press = float(state.get('last_press', 0) or 0)
-                if last_press and (now - last_press) < self.scene_timeout:
-                    remaining = round(max(0.0, self.scene_timeout - (now - last_press)), 1)
-                    button_cycles.append({
-                        'button_mac': btn_mac,
-                        'scene_index': state.get('scene_index', 0),
-                        'remaining_seconds': remaining,
-                        'expires_at_ms': int((last_press + self.scene_timeout) * 1000),
-                    })
-
         with self._preview_lock:
             preview_lightstrips = sorted(list(self._preview_mode_lightstrips))
 
@@ -2934,6 +3151,5 @@ class AutomationEngine:
             'motion_timers': motion_timers,
             'door_timers': door_timers,
             'manual_off_cooldowns': manual_off_cooldowns,
-            'button_cycles': button_cycles,
             'preview_lightstrips': preview_lightstrips,
         }

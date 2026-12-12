@@ -2484,6 +2484,8 @@ class AutomationEngine:
             # Start new debounced timer (0.3 seconds for quick response)
             trace_id = event_inspector.current_trace_id()
             trace_start = event_inspector.current_trace_start()
+            if not trace_id:
+                trace_id, trace_start = event_inspector.get_recent_group_trace(group_id)
             timer = threading.Timer(0.3, self._sync_lightstrips_for_group, args=(group_id, group_type, scene_id, trace_id, trace_start))
             self._lightstrip_timers[group_id]['room'] = timer
             timer.start()
@@ -2658,6 +2660,8 @@ class AutomationEngine:
             # Helper function to update a single lightstrip
             parent_trace_id = trace_id or event_inspector.current_trace_id()
             parent_trace_start = trace_start if trace_start is not None else event_inspector.current_trace_start()
+            if not parent_trace_id:
+                parent_trace_id, parent_trace_start = event_inspector.get_recent_group_trace(group_id)
             group_name = self._resolve_group_name(group_id, group_type)
 
             def update_single_strip(strip):
@@ -2694,30 +2698,59 @@ class AutomationEngine:
                                     self.network_server.send_to_light(light_mac, rgb_data, brightness_val)
                             else:
                                 self.network_server.send_to_light(light_mac, rgb_data, brightness_val)
-                        logger.info(f"Sent colors to lightstrip {strip_name} (brightness: {brightness_pct:.0f}%)")
-                        # Sample up to 5 colors for UI swatch preview
-                        sample_hex = []
-                        if rgb_data:
-                            step = max(1, len(rgb_data) // 5)
-                            for rgb in rgb_data[::step][:5]:
-                                if isinstance(rgb, (list, tuple)) and len(rgb) >= 3:
-                                    sample_hex.append(f"#{int(rgb[0]):02x}{int(rgb[1]):02x}{int(rgb[2]):02x}")
-                        event_inspector.emit(
-                            'lightstrip',
-                            'lightstrip_synced',
-                            f"Synced {strip_name} ({brightness_pct:.0f}% brightness, {len(rgb_data)} LEDs)",
-                            outcome='executed',
-                            device_name=strip_name,
-                            device_mac=light_mac,
-                            device_type='lightstrip',
-                            target_name=group_name,
-                            target_id=group_id,
-                            target_type=group_type,
-                            metrics={'brightness_pct': round(brightness_pct, 1), 'led_count': len(rgb_data)},
-                            details={'colors': sample_hex, 'scene_id': scene_id},
-                            trace_id=parent_trace_id,
-                            trace_start=parent_trace_start,
+                        is_strip_off = (
+                            (group_state is not None and not group_state.get('is_on', True))
+                            or brightness_val <= 0
+                            or (
+                                bool(rgb_data)
+                                and all(
+                                    isinstance(rgb, (list, tuple)) and len(rgb) >= 3 and rgb[0] == 0 and rgb[1] == 0 and rgb[2] == 0
+                                    for rgb in rgb_data
+                                )
+                            )
                         )
+                        if is_strip_off:
+                            logger.info(f"Turned off lightstrip {strip_name}")
+                            event_inspector.emit(
+                                'lightstrip',
+                                'lightstrip_turned_off',
+                                f"Turned off {strip_name}",
+                                outcome='executed',
+                                device_name=strip_name,
+                                device_mac=light_mac,
+                                device_type='lightstrip',
+                                target_name=group_name,
+                                target_id=group_id,
+                                target_type=group_type,
+                                details={'led_count': len(rgb_data)},
+                                trace_id=parent_trace_id,
+                                trace_start=parent_trace_start,
+                            )
+                        else:
+                            logger.info(f"Sent colors to lightstrip {strip_name} (brightness: {brightness_pct:.0f}%)")
+                            # Sample up to 5 colors for UI swatch preview
+                            sample_hex = []
+                            if rgb_data:
+                                step = max(1, len(rgb_data) // 5)
+                                for rgb in rgb_data[::step][:5]:
+                                    if isinstance(rgb, (list, tuple)) and len(rgb) >= 3:
+                                        sample_hex.append(f"#{int(rgb[0]):02x}{int(rgb[1]):02x}{int(rgb[2]):02x}")
+                            event_inspector.emit(
+                                'lightstrip',
+                                'lightstrip_synced',
+                                f"Synced {strip_name} ({brightness_pct:.0f}% brightness, {len(rgb_data)} LEDs)",
+                                outcome='executed',
+                                device_name=strip_name,
+                                device_mac=light_mac,
+                                device_type='lightstrip',
+                                target_name=group_name,
+                                target_id=group_id,
+                                target_type=group_type,
+                                metrics={'brightness_pct': round(brightness_pct, 1), 'led_count': len(rgb_data)},
+                                details={'colors': sample_hex, 'scene_id': scene_id},
+                                trace_id=parent_trace_id,
+                                trace_start=parent_trace_start,
+                            )
                 except Exception as e:
                     logger.error(f"Error syncing lightstrip {strip.get('id')}: {e}")
             

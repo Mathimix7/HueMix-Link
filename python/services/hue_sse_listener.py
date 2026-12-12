@@ -1178,6 +1178,7 @@ class HueSSEListener:
                     group_id,
                     scene_id=scene_id,
                 )
+                event_inspector.mark_group_sse_scene_trace(group_id, recent_tid, recent_tstart)
                 with event_inspector.trace(recent_tid, recent_tstart):
                     state_obj = (
                         hue_state_manager.get_zone_state(group_id)

@@ -63,6 +63,7 @@ class EventInspector:
         # msg_id   -> (trace_id, trace_start_mono, recorded_mono)
         self._corr_lock = threading.Lock()
         self._group_traces: Dict[str, List[Dict[str, Any]]] = {}
+        self._group_sse_scene_traces: Dict[str, Tuple[str, float, float]] = {}
         self._msg_traces: Dict[int, Tuple[str, float, float]] = {}
 
     def _get_trace_stack(self) -> List[Tuple[str, float]]:
@@ -113,6 +114,18 @@ class EventInspector:
             entries.append(entry)
             self._group_traces[group_id] = entries
 
+    def mark_group_sse_scene_trace(
+        self,
+        group_id: Optional[str],
+        trace_id: Optional[str],
+        trace_start: Optional[float],
+    ) -> None:
+        """Record the trace of the most recent scene SSE echo for a group so its paired brightness SSE follows it."""
+        if not group_id or not trace_id or trace_start is None:
+            return
+        with self._corr_lock:
+            self._group_sse_scene_traces[group_id] = (trace_id, trace_start, time.monotonic())
+
     def get_recent_group_trace(
         self,
         group_id: Optional[str],
@@ -133,6 +146,7 @@ class EventInspector:
             fresh = [e for e in entries if (now - e['recorded']) <= max_age_s]
             if not fresh:
                 self._group_traces.pop(group_id, None)
+                self._group_sse_scene_traces.pop(group_id, None)
                 return None, None
             self._group_traces[group_id] = fresh
 
@@ -152,6 +166,16 @@ class EventInspector:
                 for e in reversed(fresh):
                     if e['brightness'] is not None and abs(e['brightness'] - bval) <= 2.5:
                         return e['tid'], e['tstart']
+
+            # If a scene SSE echo just arrived for this group (within 1.5s), its paired
+            # grouped_light brightness SSE and lightstrip sync belong to that scene's trace.
+            if scene_id is None:
+                sse_scene = self._group_sse_scene_traces.get(group_id)
+                if sse_scene is not None:
+                    stid, ststart, srecorded = sse_scene
+                    if (now - srecorded) <= 1.5:
+                        return stid, ststart
+                    self._group_sse_scene_traces.pop(group_id, None)
 
             # Fallback to most recent command on this group
             latest = fresh[-1]

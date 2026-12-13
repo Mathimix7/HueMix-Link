@@ -1,5 +1,6 @@
 let pendingConfirmAction = null;
 let pendingRestart = false;
+const pluginUpdateResults = new Map();
 
 async function refreshPlugins() {
     const refreshIcon = document.getElementById('refresh-icon');
@@ -19,9 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (restartButton) {
         restartButton.addEventListener('click', restartServerFromPluginsPage);
     }
-    loadPlugins();
+    loadPlugins().then(() => checkAllUpdates());
     loadOfficialPlugins();
-    setTimeout(checkAllUpdates, 500);
 });
 
 function showRestartBanner() {
@@ -58,9 +58,16 @@ async function loadPlugins() {
             throw new Error(data.error || 'Failed to load plugins');
         }
 
+        if (data.restart_required) {
+            showRestartBanner();
+        } else {
+            hideRestartBanner();
+        }
+
         const plugins = Array.isArray(data.plugins) ? data.plugins : [];
 
         if (!plugins.length) {
+            pluginUpdateResults.clear();
             listEl.innerHTML = '';
             emptyEl.classList.remove('hidden');
             return;
@@ -68,6 +75,7 @@ async function loadPlugins() {
 
         emptyEl.classList.add('hidden');
         listEl.innerHTML = plugins.map(renderPluginCard).join('');
+        syncAndApplyCachedUpdateResults(plugins);
     } catch (error) {
         console.error('Error loading plugins:', error);
         listEl.innerHTML = `<div class="p-4 text-sm text-red-600">${escapeHtml(error.message || 'Failed to load plugins')}</div>`;
@@ -351,6 +359,91 @@ async function togglePlugin(pluginId, enabled) {
 
 // ── Update checking ─────────────────────────────────────────────────────
 
+function parseSemver(versionStr) {
+    const match = String(versionStr || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
+    if (!match) return null;
+    return [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10)];
+}
+
+function compareVersions(v1, v2) {
+    const p1 = parseSemver(v1);
+    const p2 = parseSemver(v2);
+    if (p1 && p2) {
+        for (let i = 0; i < 3; i++) {
+            if (p1[i] < p2[i]) return -1;
+            if (p1[i] > p2[i]) return 1;
+        }
+        return 0;
+    }
+    const s1 = String(v1 || '');
+    const s2 = String(v2 || '');
+    if (s1 < s2) return -1;
+    if (s1 > s2) return 1;
+    return 0;
+}
+
+function applyUpdateResultToCard(result) {
+    const pluginId = result.plugin_id;
+    const safeId = pluginId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const badge = document.getElementById('update-' + safeId);
+    if (!badge) return;
+
+    const actionsEl = document.getElementById('update-actions-' + safeId);
+
+    badge.style.display = 'inline-flex';
+    if (result.error) {
+        badge.className = 'update-badge error';
+        badge.textContent = 'Error';
+        badge.title = result.error;
+        if (actionsEl) {
+            actionsEl.className = 'hidden';
+            actionsEl.innerHTML = '';
+        }
+    } else if (result.update_available) {
+        badge.className = 'update-badge available';
+        badge.textContent = 'v' + String(result.latest_version || '') + ' available';
+        badge.title = '';
+        if (actionsEl) {
+            actionsEl.className = '';
+            actionsEl.innerHTML = `
+                <button onclick="applyPluginUpdate('${escapeAttr(pluginId)}')"
+                        class="px-3 py-1.5 rounded-lg text-sm bg-amber-600 hover:bg-amber-700 text-white">
+                    <i class="fas fa-download mr-1"></i>Update to v${escapeHtml(result.latest_version)}
+                </button>
+            `;
+        }
+    } else {
+        badge.className = 'update-badge latest';
+        badge.textContent = 'v' + String(result.installed_version || '') + ' (latest)';
+        badge.title = '';
+        if (actionsEl) {
+            actionsEl.className = 'hidden';
+            actionsEl.innerHTML = '';
+        }
+    }
+}
+
+function syncAndApplyCachedUpdateResults(plugins) {
+    const activeIds = new Set(plugins.map(p => p.plugin_id || p.id));
+    for (const key of Array.from(pluginUpdateResults.keys())) {
+        if (!activeIds.has(key)) {
+            pluginUpdateResults.delete(key);
+        }
+    }
+
+    for (const plugin of plugins) {
+        const pluginId = plugin.plugin_id || plugin.id;
+        const cached = pluginUpdateResults.get(pluginId);
+        if (!cached) continue;
+
+        if (!cached.error && cached.latest_version && plugin.version) {
+            cached.installed_version = plugin.version;
+            cached.update_available = compareVersions(cached.latest_version, cached.installed_version) > 0;
+        }
+        applyUpdateResultToCard(cached);
+    }
+}
+
 async function checkAllUpdates() {
     const btn = document.getElementById('check-updates-btn');
     const icon = document.getElementById('check-updates-icon');
@@ -373,35 +466,10 @@ async function checkAllUpdates() {
         if (!data.success) throw new Error(data.error || 'Failed to check updates');
 
         const results = Array.isArray(data.results) ? data.results : [];
+        pluginUpdateResults.clear();
         for (const result of results) {
-            const pluginId = result.plugin_id;
-            const updateId = 'update-' + pluginId.replace(/[^a-zA-Z0-9_-]/g, '_');
-            const badge = document.getElementById(updateId);
-            if (!badge) continue;
-
-            badge.style.display = 'inline-flex';
-            if (result.error) {
-                badge.className = 'update-badge error';
-                badge.textContent = 'Error';
-                badge.title = result.error;
-            } else if (result.update_available) {
-                badge.className = 'update-badge available';
-                badge.textContent = 'v' + escapeHtml(result.latest_version) + ' available';
-                // Show update action
-                const actionsEl = document.getElementById('update-actions-' + pluginId.replace(/[^a-zA-Z0-9_-]/g, '_'));
-                if (actionsEl) {
-                    actionsEl.className = '';
-                    actionsEl.innerHTML = `
-                        <button onclick="applyPluginUpdate('${escapeAttr(pluginId)}')"
-                                class="px-3 py-1.5 rounded-lg text-sm bg-amber-600 hover:bg-amber-700 text-white">
-                            <i class="fas fa-download mr-1"></i>Update to v${escapeHtml(result.latest_version)}
-                        </button>
-                    `;
-                }
-            } else {
-                badge.className = 'update-badge latest';
-                badge.textContent = 'v' + escapeHtml(result.installed_version) + ' (latest)';
-            }
+            pluginUpdateResults.set(result.plugin_id, result);
+            applyUpdateResultToCard(result);
         }
         showToast('Update check completed', 'success');
     } catch (error) {

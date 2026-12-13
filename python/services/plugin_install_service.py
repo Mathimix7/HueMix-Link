@@ -39,11 +39,24 @@ class PluginInstallService:
         self._plugins_dir = self._workspace_root / "plugins"
         # In-memory install sessions for progress reporting
         self._sessions: dict[str, dict[str, Any]] = {}
+        # In-memory flag tracking whether plugin changes require a server restart
+        self._restart_required: bool = False
         # Clean up any duplicate registry entries on startup
         try:
             self._dedupe_registry()
         except Exception:
             pass
+
+    @property
+    def restart_required(self) -> bool:
+        """Whether plugin changes have been made since server startup that require a restart."""
+        with self._lock:
+            return self._restart_required
+
+    def mark_restart_required(self) -> None:
+        """Mark that a server restart is required to apply plugin changes."""
+        with self._lock:
+            self._restart_required = True
 
     def _dedupe_registry(self) -> None:
         """Remove duplicate plugin entries in plugins.json keeping the first seen."""
@@ -323,6 +336,7 @@ class PluginInstallService:
 
                 self._append_session_log(install_id, "Plugin registered. Restart required to load into runtime.")
                 restart_required = True
+                self.mark_restart_required()
 
                 result = {
                     "success": True,
@@ -405,6 +419,7 @@ class PluginInstallService:
             pairing_removed = self._remove_plugin_pairing_history(plugin_id=plugin_id, plugin_uuid=plugin_uuid)
 
             restart_required = True
+            self.mark_restart_required()
             message = "Plugin uninstalled. Restart required to fully unload runtime."
 
             return {
@@ -448,6 +463,7 @@ class PluginInstallService:
 
             # Changing enabled state requires a restart to apply safely
             restart_required = True
+            self.mark_restart_required()
             message = f"Plugin {'enabled' if enabled else 'disabled'}. Restart required to apply changes."
 
             return {
@@ -969,6 +985,7 @@ class PluginInstallService:
                 self._append_session_log(session_id, "Plugin registry updated")
 
                 restart_required = True
+                self.mark_restart_required()
                 result = {
                     "success": True,
                     "plugin": {

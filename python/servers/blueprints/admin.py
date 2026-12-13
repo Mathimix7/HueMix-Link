@@ -34,7 +34,7 @@ def restarting_page():
 @admin_bp.route('/plugins')
 def plugins_page():
     """Render plugin management dashboard."""
-    return render_template('admin_plugins.html')
+    return render_template('admin_plugins.html', restart_required=plugin_install_service.restart_required)
 
 
 @admin_bp.route('/api/plugins', methods=['GET'])
@@ -45,12 +45,14 @@ def list_plugins():
         return jsonify({
             'success': True,
             'plugins': plugins,
+            'restart_required': plugin_install_service.restart_required,
         })
     except Exception as e:
         return jsonify({
             'success': False,
             'error': str(e),
             'plugins': [],
+            'restart_required': plugin_install_service.restart_required,
         }), 500
 
 

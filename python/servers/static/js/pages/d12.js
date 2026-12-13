@@ -185,21 +185,21 @@ function renderDevicesTable() {
         row.innerHTML = `
             <td class="px-4 py-4 whitespace-nowrap">
                 <div class="flex items-center">
-                    <i class="fas fa-dice-d20 mr-2 text-indigo-600"></i>
+                    <i class="fas fa-dice-d20 mr-2 text-indigo-600 shrink-0"></i>
                     <div class="text-sm font-medium text-gray-900">${escapeHtml(device.name || 'Unnamed D12 Dice')}</div>
                 </div>
             </td>
-            <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600 font-mono">${escapeHtml(device.mac_address || 'N/A')}</td>
-            <td id="battery-${device.id}" class="px-4 py-4 whitespace-nowrap">${getBatteryDisplay(device)}</td>
-            <td id="roll-${device.id}" class="px-4 py-4 whitespace-nowrap">${getLastRollDisplay(device)}</td>
-            <td class="px-4 py-4 whitespace-nowrap">${getConfigStatusBadge(config)}</td>
-            <td class="px-4 py-4 whitespace-nowrap">
+            <td data-label="MAC Address" class="px-4 py-4 whitespace-nowrap text-sm text-gray-600 font-mono">${escapeHtml(device.mac_address || 'N/A')}</td>
+            <td id="battery-${device.id}" data-label="Battery" class="px-4 py-4 whitespace-nowrap">${getBatteryDisplay(device)}</td>
+            <td id="roll-${device.id}" data-label="Last Roll" class="px-4 py-4 whitespace-nowrap">${getLastRollDisplay(device)}</td>
+            <td data-label="Status" class="px-4 py-4 whitespace-nowrap">${getConfigStatusBadge(config)}</td>
+            <td data-label="Enabled" class="px-4 py-4 whitespace-nowrap">
                 <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" id="toggle-${device.id}" ${enabled ? 'checked' : ''} class="sr-only peer" onchange="toggleDeviceEnabled('${device.id}', this.checked)">
                     <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
                 </label>
             </td>
-            <td class="px-4 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+            <td data-label="Actions" class="px-4 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                 <button onclick="openRenameModal('${device.id}')" class="text-teal-600 hover:text-teal-900 inline-flex items-center" title="Rename">
                     <i class="fas fa-edit mr-1"></i> Rename
                 </button>

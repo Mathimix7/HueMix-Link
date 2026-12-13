@@ -7,14 +7,14 @@
 {% endblock %}
 
 {% block content %}
-<div id="toast-notification" class="hidden fixed top-4 right-4 z-50 max-w-md">
+<div id="toast-notification" class="hidden fixed top-3 left-3 right-3 sm:left-auto sm:top-4 sm:right-4 z-50 sm:max-w-md">
     <div id="toast-container" class="rounded-lg shadow-2xl border-l-4 border-green-500 p-4 flex items-start space-x-3 transform transition-all duration-300 ease-out bg-green-50 translate-x-full opacity-0">
         <div class="flex-shrink-0">
             <i id="toast-icon" class="fas fa-check-circle text-2xl text-green-600"></i>
         </div>
         <div class="flex-1 min-w-0">
             <p id="toast-title" class="text-sm font-semibold text-gray-900"></p>
-            <p id="toast-message" class="text-sm text-gray-700 mt-1"></p>
+            <p id="toast-message" class="text-sm text-gray-700 mt-1 break-words"></p>
         </div>
         <button onclick="hideToast()" class="flex-shrink-0 inline-flex items-center text-gray-400 hover:text-gray-600 transition-colors">
             <i class="fas fa-times"></i>
@@ -23,41 +23,41 @@
 </div>
 <div class="max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-pink-700 via-pink-500 to-pink-700 bg-clip-text text-transparent mb-1">
+    <div class="mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div class="min-w-0">
+                <h1 class="text-2xl sm:text-3xl md:text-4xl pb-1 font-bold bg-gradient-to-r from-pink-700 via-pink-500 to-pink-700 bg-clip-text text-transparent mb-0.5 sm:mb-1">
                     All Scenes
                 </h1>
-                <p class="text-gray-600">Browse all scenes across your Hue Bridge</p>
+                <p class="text-sm sm:text-base text-gray-600">Browse all scenes across your Hue Bridge</p>
             </div>
-            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+            <a href="/" class="self-start sm:self-auto shrink-0 px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
                 <i class="fas fa-arrow-left mr-2"></i>Back to Home
             </a>
         </div>
     </div>
 
     <!-- Loading State -->
-    <div id="loading-state" class="bg-white rounded-2xl shadow-lg p-12 text-center">
+    <div id="loading-state" class="bg-white rounded-2xl shadow-lg p-8 sm:p-12 text-center">
         <div class="flex flex-col items-center">
             <div class="spinner mb-4"></div>
-            <p class="text-gray-600 text-lg">Loading scenes...</p>
+            <p class="text-gray-600 text-base sm:text-lg">Loading scenes...</p>
         </div>
     </div>
 
     <!-- Error State -->
-    <div id="error-state" class="hidden bg-red-50 border-2 border-red-200 rounded-2xl shadow-lg p-8 text-center">
-        <i class="fas fa-exclamation-circle text-5xl text-red-500 mb-4"></i>
-        <h2 class="text-2xl font-bold text-gray-900 mb-2">Unable to Load Scenes</h2>
-        <p id="error-message" class="text-gray-600 mb-4">Please check your bridge connection</p>
-        <a href="/bridge" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+    <div id="error-state" class="hidden bg-red-50 border-2 border-red-200 rounded-2xl shadow-lg p-6 sm:p-8 text-center">
+        <i class="fas fa-exclamation-circle text-4xl sm:text-5xl text-red-500 mb-3 sm:mb-4"></i>
+        <h2 class="text-xl sm:text-2xl font-bold text-gray-900 mb-2">Unable to Load Scenes</h2>
+        <p id="error-message" class="text-sm sm:text-base text-gray-600 mb-4">Please check your bridge connection</p>
+        <a href="/bridge" class="inline-flex items-center px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
             <i class="fas fa-network-wired mr-2"></i>Configure Bridge
         </a>
     </div>
 
     <!-- Scenes List -->
     <div id="scenes-container" class="hidden">
-        <div id="scenes-list" class="grid grid-cols-1 gap-6">
+        <div id="scenes-list" class="grid grid-cols-1 gap-4 sm:gap-6">
             <!-- Scenes will be loaded here organized by room -->
         </div>
     </div>

@@ -397,6 +397,7 @@ function renderDevices() {
         // MAC cell
         const macCell = document.createElement('td');
         macCell.className = 'px-6 py-4 whitespace-nowrap';
+        macCell.dataset.label = 'MAC Address';
         const macSpan = document.createElement('span');
         macSpan.className = 'text-sm text-gray-500 font-mono';
         macSpan.textContent = device.mac_address;
@@ -405,6 +406,7 @@ function renderDevices() {
         // Battery cell
         const batteryCell = document.createElement('td');
         batteryCell.className = 'px-6 py-4 whitespace-nowrap';
+        batteryCell.dataset.label = 'Battery';
         
         if (device.battery_percent !== undefined && device.battery_percent !== null) {
             const batteryWrap = document.createElement('div');
@@ -456,6 +458,7 @@ function renderDevices() {
         // Status cell
         const statusCell = document.createElement('td');
         statusCell.className = 'px-6 py-4 whitespace-nowrap';
+        statusCell.dataset.label = 'Status';
         const statusSpan = document.createElement('span');
         if (device.configured) {
             statusSpan.className = 'px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 items-center';
@@ -469,6 +472,7 @@ function renderDevices() {
         // Actions cell
         const actionsCell = document.createElement('td');
         actionsCell.className = 'px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2';
+        actionsCell.dataset.label = 'Actions';
 
         // Rename button
         const renameBtn = document.createElement('button');
@@ -1429,7 +1433,7 @@ function renderRemoteButtonConfig(index) {
                     </div>
                     ` : '' }
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                     <label class="relative flex items-center p-3 border-2 rounded-lg cursor-pointer transition-colors ${
                         button.action_type === 'normal' 
                             ? 'border-pink-600 bg-pink-50' 
@@ -1440,7 +1444,7 @@ function renderRemoteButtonConfig(index) {
                             onchange="updateRemoteButtonActionType(${index}, 'normal')"
                             class="form-radio">
                         <span class="ml-2">
-                            <span class="block font-medium">Normal Button</span>
+                            <span class="block text-sm sm:text-base font-medium">Normal Button</span>
                             <span class="text-xs text-gray-500">Click: cycle scenes with off<br>Hold: brightness</span>
                         </span>
                     </label>
@@ -1455,7 +1459,7 @@ function renderRemoteButtonConfig(index) {
                             onchange="updateRemoteButtonActionType(${index}, 'scene_cycle')"
                             class="form-radio">
                         <span class="ml-2">
-                            <span class="block font-medium">Scene Cycle</span>
+                            <span class="block text-sm sm:text-base font-medium">Scene Cycle</span>
                             <span class="text-xs text-gray-500">Click: cycle scenes only<br>Hold: brightness</span>
                         </span>
                     </label>
@@ -1470,7 +1474,7 @@ function renderRemoteButtonConfig(index) {
                             onchange="updateRemoteButtonActionType(${index}, 'toggle')"
                             class="form-radio">
                         <span class="ml-2">
-                            <span class="block font-medium">Toggle On/Off</span>
+                            <span class="block text-sm sm:text-base font-medium">Toggle On/Off</span>
                             <span class="text-xs text-gray-500">Turn room on/off</span>
                         </span>
                     </label>
@@ -1485,7 +1489,7 @@ function renderRemoteButtonConfig(index) {
                             onchange="updateRemoteButtonActionType(${index}, 'brightness_up')"
                             class="form-radio">
                         <span class="ml-2">
-                            <span class="block font-medium">Brightness Up</span>
+                            <span class="block text-sm sm:text-base font-medium">Brightness Up</span>
                             <span class="text-xs text-gray-500">Increase brightness</span>
                         </span>
                     </label>
@@ -1500,7 +1504,7 @@ function renderRemoteButtonConfig(index) {
                             onchange="updateRemoteButtonActionType(${index}, 'brightness_down')"
                             class="form-radio">
                         <span class="ml-2">
-                            <span class="block font-medium">Brightness Down</span>
+                            <span class="block text-sm sm:text-base font-medium">Brightness Down</span>
                             <span class="text-xs text-gray-500">Decrease brightness</span>
                         </span>
                     </label>
@@ -1515,7 +1519,7 @@ function renderRemoteButtonConfig(index) {
                             onchange="updateRemoteButtonActionType(${index}, 'all_off')"
                             class="form-radio">
                         <span class="ml-2">
-                            <span class="block font-medium">All Off</span>
+                            <span class="block text-sm sm:text-base font-medium">All Off</span>
                             <span class="text-xs text-gray-500">Turn off all rooms</span>
                         </span>
                     </label>
@@ -1561,7 +1565,7 @@ function renderRemoteButtonConfig(index) {
                         </span>
                         <input type="text" id="remote-search-scene" placeholder="Search scenes..." onkeyup="filterRemoteScenes()" class="w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 pl-10 focus:outline-none focus:ring-pink-500 focus:border-pink-500 w-full">
                     </div>
-                    <div id="remote-available-scenes" class="grid grid-cols-2 gap-3 mb-4 max-h-64 overflow-y-auto p-2 border border-gray-200 rounded-lg">
+                    <div id="remote-available-scenes" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mb-4 max-h-64 overflow-y-auto p-2 border border-gray-200 rounded-lg">
                         <!-- Available scenes will be loaded here -->
                     </div>
                     <div id="remote-selected-scenes" class="space-y-2 min-h-[100px] border-2 border-dashed border-gray-300 rounded-lg p-4 bg-gray-50">

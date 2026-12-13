@@ -107,20 +107,20 @@ function renderOfficialPluginCard(plugin) {
 
     return `
         <article class="official-plugin-card border border-gray-200 rounded-xl p-4">
-            <div class="flex items-start justify-between gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                 <div class="flex items-start gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-lg bg-${color}-100 flex items-center justify-center flex-shrink-0 mt-0.5">
                         <i class="fas fa-${icon} text-${color}-600"></i>
                     </div>
                     <div class="min-w-0">
-                        <h3 class="text-base font-semibold text-gray-900">${escapeHtml(plugin.name)}</h3>
-                        <p class="text-sm text-gray-600 mt-0.5">${escapeHtml(plugin.description)}</p>
+                        <h3 class="text-base font-semibold text-gray-900 break-words">${escapeHtml(plugin.name)}</h3>
+                        <p class="text-sm text-gray-600 mt-0.5 break-words">${escapeHtml(plugin.description)}</p>
                     </div>
                 </div>
                 ${installed
-                    ? '<span class="badge bg-emerald-100 text-emerald-700 flex-shrink-0">Installed</span>'
+                    ? '<span class="badge bg-emerald-100 text-emerald-700 self-start flex-shrink-0">Installed</span>'
                     : `<button onclick="installOfficialPlugin(this, '${escapeAttr(plugin.repo_url)}', '${escapeAttr(plugin.branch || '')}')"
-                            class="px-3 py-1.5 rounded-lg text-sm bg-emerald-600 hover:bg-emerald-700 text-white flex-shrink-0 install-official-btn">
+                            class="w-full sm:w-auto px-3 py-1.5 rounded-lg text-sm bg-emerald-600 hover:bg-emerald-700 text-white flex-shrink-0 install-official-btn">
                         <i class="fas fa-plus mr-1"></i>Install
                     </button>`
                 }
@@ -211,16 +211,16 @@ function renderPluginCard(plugin) {
 
     return `
         <article class="plugin-card border border-gray-200 rounded-xl p-4" id="plugin-${escapeAttr(plugin.plugin_id || plugin.id)}">
-            <div class="flex items-start justify-between gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                 <div class="min-w-0">
                     <h3 class="text-lg font-semibold text-gray-900 truncate">${escapeHtml(plugin.name || plugin.id)}</h3>
-                    <p class="text-xs text-gray-500 mt-1">${escapeHtml(plugin.id)} • ${escapeHtml(plugin.module || '')} • v${escapeHtml(version)}</p>
+                    <p class="text-xs text-gray-500 mt-1 break-words">${escapeHtml(plugin.id)} • ${escapeHtml(plugin.module || '')} • v${escapeHtml(version)}</p>
                     <div class="mt-3 text-xs text-gray-500 break-all">
                         <div><strong>Repo:</strong> ${escapeHtml(source)}</div>
                         <div><strong>Installed:</strong> ${escapeHtml(new Date(plugin.installed_at).toLocaleString() || '-')}</div>
                     </div>
                 </div>
-                <div class="flex flex-col items-end gap-2">
+                <div class="flex flex-row sm:flex-col flex-wrap sm:items-end gap-1.5 sm:gap-2 shrink-0">
                     <span class="badge ${enabled ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}">${enabled ? 'Enabled' : 'Disabled'}</span>
                     <span class="badge ${loaded ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-600'}">${loaded ? 'Loaded' : 'Not Loaded'}</span>
                     <span id="${escapeAttr(updateId)}" class="update-badge" style="display:none"></span>

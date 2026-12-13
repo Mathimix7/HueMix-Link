@@ -1,3 +1,18 @@
+html,
+body {
+    overflow-x: clip;
+}
+
+/* Prevent native mobile time/date inputs (especially iOS Safari) from overflowing their containers */
+input[type="time"],
+input[type="date"] {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 .spinner {
     display: inline-block;
     box-sizing: border-box;
@@ -70,4 +85,153 @@
 .roll-tooltip:hover .tooltip-content {
     visibility: visible;
     opacity: 1;
+}
+
+/* Lock background page scrolling whenever any modal or drawer overlay is open */
+html:has([id*="modal" i].fixed.inset-0:not(.hidden)),
+body:has([id*="modal" i].fixed.inset-0:not(.hidden)),
+html:has(#drawer-overlay:not(.hidden)),
+body:has(#drawer-overlay:not(.hidden)) {
+    overflow: hidden;
+}
+
+/* Mobile Chrome dynamic viewport fix: prevent vh-based modals from cropping under browser chrome */
+@supports (height: 100dvh) {
+    [id*="modal" i].fixed.inset-0 {
+        height: 100dvh;
+    }
+
+    [id*="modal" i].fixed.inset-0 [class*="max-h-[90vh]"] {
+        max-height: min(90vh, calc(100dvh - 1.5rem));
+    }
+
+    [id*="modal" i].fixed.inset-0 [class*="max-h-[85vh]"] {
+        max-height: min(85vh, calc(100dvh - 1.5rem));
+    }
+
+    [id*="modal" i].fixed.inset-0 [class*="max-h-[80vh]"] {
+        max-height: min(80vh, calc(100dvh - 1.5rem));
+    }
+}
+
+/* Responsive data tables: convert to stacked cards on mobile (< 768px) while preserving desktop table layout */
+@media (max-width: 767px) {
+    .responsive-table,
+    .responsive-table tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .responsive-table thead {
+        display: none;
+    }
+
+    .responsive-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        background: transparent;
+    }
+
+    .responsive-table tbody > tr {
+        display: block;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        padding: 0.75rem 0.875rem;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    }
+
+    .responsive-table tbody > tr > td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.45rem 0 !important;
+        white-space: normal !important;
+        text-align: right;
+        border-bottom: 1px solid #f3f4f6;
+        min-width: 0;
+    }
+
+    .responsive-table tbody > tr > td::before {
+        content: attr(data-label);
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: #6b7280;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        text-align: left;
+        flex-shrink: 0;
+    }
+
+    .responsive-table tbody > tr > td:first-child {
+        padding-top: 0 !important;
+        padding-bottom: 0.6rem !important;
+        border-bottom: 1px solid #e5e7eb;
+        text-align: left;
+        justify-content: flex-start;
+    }
+
+    .responsive-table tbody > tr > td:first-child::before {
+        display: none;
+    }
+
+    .responsive-table tbody > tr > td:last-child {
+        border-bottom: none;
+        padding-top: 0.65rem !important;
+        padding-bottom: 0 !important;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 0.5rem 0.75rem;
+    }
+
+    .responsive-table tbody > tr > td:last-child > * {
+        margin-left: 0 !important;
+    }
+
+    .responsive-table tbody > tr > td:last-child::before {
+        display: none;
+    }
+
+    .responsive-table tbody > tr > td:last-child > div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .responsive-table tbody > tr > td[colspan] {
+        display: block;
+        text-align: center;
+        border-bottom: none;
+        padding: 1.5rem 0.5rem !important;
+    }
+
+    .responsive-table tbody > tr > td[colspan]::before {
+        display: none;
+    }
+
+    .responsive-table-wrap {
+        overflow-x: visible !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    /* Keep battery and roll tooltips inside narrow viewports */
+    .battery-tooltip .tooltip-content,
+    .roll-tooltip .tooltip-content {
+        left: auto;
+        right: 0;
+        transform: none;
+        max-width: calc(100vw - 3rem);
+        white-space: normal;
+    }
+
+    .battery-tooltip .tooltip-content::after,
+    .roll-tooltip .tooltip-content::after {
+        left: auto;
+        right: 12px;
+        transform: none;
+    }
 }

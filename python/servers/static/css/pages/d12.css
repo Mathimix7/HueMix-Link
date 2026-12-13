@@ -98,9 +98,13 @@
 
 /* Narrow screens: shrink pentagons so 5 per row still fit */
 @media (max-width: 640px) {
+    .face-row {
+        gap: 4px;
+    }
+
     .face-button {
-        width: 64px;
-        height: 62px;
+        width: 62px;
+        height: 60px;
     }
 
     .face-number {
@@ -110,5 +114,27 @@
     .face-label {
         font-size: 8px;
         max-width: 46px;
+    }
+}
+
+/* Very small phones (320px-440px): ensure 5-pentagon rows never overflow */
+@media (max-width: 440px) {
+    .face-row {
+        gap: 2px;
+    }
+
+    .face-button {
+        width: 52px;
+        height: 50px;
+        margin: 2px;
+    }
+
+    .face-number {
+        font-size: 13px;
+    }
+
+    .face-label {
+        font-size: 7.5px;
+        max-width: 38px;
     }
 }

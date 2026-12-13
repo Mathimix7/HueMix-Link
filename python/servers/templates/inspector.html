@@ -9,36 +9,36 @@
 {% block content %}
 <div class="max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between flex-wrap gap-4">
-            <div>
-                <div class="flex items-center gap-3 flex-wrap">
-                    <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent mb-1">
+    <div class="mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                    <h1 class="text-2xl sm:text-4xl pb-1 font-bold bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent mb-0.5 sm:mb-1">
                         Live Event Inspector
                     </h1>
-                    <span id="connection-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                    <span id="connection-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200 shrink-0">
                         <span id="connection-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
                         <span id="connection-label">Connecting...</span>
                     </span>
                 </div>
-                <p class="text-gray-600">Real-time ESP-NOW events, automation decisions, and Hue updates</p>
+                <p class="text-sm sm:text-base text-gray-600">Real-time ESP-NOW events, automation decisions, and Hue updates</p>
             </div>
-            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+            <a href="/" class="self-start sm:self-auto shrink-0 px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
                 <i class="fas fa-arrow-left mr-2"></i>Back to Home
             </a>
         </div>
     </div>
 
     <!-- Active Timers & Live State -->
-    <div id="active-state-panel" class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+    <div id="active-state-panel" class="bg-white rounded-2xl shadow-lg p-4 sm:p-6 mb-6">
         <div class="flex items-center justify-between flex-wrap gap-3">
-            <div class="flex items-center gap-3 flex-wrap">
-                <h2 class="text-xl font-semibold text-gray-800">
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                <h2 class="text-lg sm:text-xl font-semibold text-gray-800">
                     <i class="fas fa-stopwatch mr-2 text-emerald-600"></i>Active Timers & Live State
                 </h2>
                 <span id="automation-engine-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">Checking...</span>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 flex-wrap">
                 <span id="active-state-empty-hint" class="text-sm text-gray-500">No active timers, cooldowns, or preview locks</span>
                 <button id="timers-expand-btn" onclick="toggleTimersExpand()" class="hidden px-4 py-2 rounded-lg text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors inline-flex items-center gap-2">
                     <span id="timers-expand-label">Show all</span>
@@ -46,7 +46,7 @@
                 </button>
             </div>
         </div>
-        <div id="active-state-body" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
+        <div id="active-state-body" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-5">
             <!-- populated dynamically -->
         </div>
     </div>
@@ -54,27 +54,27 @@
     <!-- Event Stream Card -->
     <div class="bg-white rounded-2xl shadow-lg overflow-hidden mb-6">
         <!-- Toolbar -->
-        <div class="p-6 border-b border-gray-200 space-y-4">
-            <div class="flex flex-wrap items-center gap-3">
+        <div class="p-4 sm:p-6 border-b border-gray-200 space-y-3 sm:space-y-4">
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <!-- View Toggle -->
                 <div class="inline-flex rounded-lg overflow-hidden border border-gray-300 bg-white">
-                    <button id="view-traces-btn" onclick="setViewMode('traces')" class="px-4 py-2 text-sm font-medium inline-flex items-center transition-colors bg-emerald-600 text-white">
+                    <button id="view-traces-btn" onclick="setViewMode('traces')" class="px-3.5 sm:px-4 py-2 text-sm font-medium inline-flex items-center transition-colors bg-emerald-600 text-white">
                         <i class="fas fa-stream mr-2"></i>Traces
                     </button>
-                    <button id="view-timeline-btn" onclick="setViewMode('timeline')" class="px-4 py-2 text-sm font-medium inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100">
+                    <button id="view-timeline-btn" onclick="setViewMode('timeline')" class="px-3.5 sm:px-4 py-2 text-sm font-medium inline-flex items-center transition-colors text-gray-700 hover:bg-gray-100">
                         <i class="fas fa-list mr-2"></i>Timeline
                     </button>
                 </div>
 
                 <!-- Search -->
-                <div class="relative flex-1 min-w-[220px]">
+                <div class="relative w-full sm:w-auto sm:flex-1 sm:min-w-[220px]">
                     <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
                     <input id="search-input" oninput="renderEvents()" type="text" placeholder="Filter by device, room, MAC, reason..."
                            class="w-full pl-10 pr-4 py-2 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
                 </div>
 
                 <!-- Outcome Select -->
-                <select id="outcome-filter" onchange="renderEvents()" class="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                <select id="outcome-filter" onchange="renderEvents()" class="w-full sm:w-auto px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
                     <option value="all">All Outcomes</option>
                     <option value="executed">Executed</option>
                     <option value="skipped">Skipped</option>

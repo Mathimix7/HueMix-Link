@@ -55,19 +55,19 @@ function displayLights(lights) {
         
         const roomLights = lightsByRoom[roomName];
         const roomHeader = document.createElement('div');
-        roomHeader.className = 'flex items-center mb-4';
+        roomHeader.className = 'flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4 min-w-0';
         roomHeader.innerHTML = `
-            <h2 class="text-xl font-bold text-gray-900 mr-3">
-                <i class="fas fa-door-open text-amber-600 mr-2"></i>${roomName}
+            <h2 class="text-lg sm:text-xl font-bold text-gray-900 flex items-center min-w-0">
+                <i class="fas fa-door-open text-amber-600 mr-2 shrink-0"></i><span class="truncate">${roomName}</span>
             </h2>
-            <span class="px-3 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
+            <span class="px-2.5 sm:px-3 py-0.5 sm:py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 shrink-0 whitespace-nowrap">
                 ${roomLights.length} light${roomLights.length !== 1 ? 's' : ''}
             </span>
         `;
         roomSection.appendChild(roomHeader);
         
         const lightsGrid = document.createElement('div');
-        lightsGrid.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4';
+        lightsGrid.className = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4';
         
         roomLights.forEach(light => {
             const lightCard = document.createElement('div');
@@ -75,24 +75,24 @@ function displayLights(lights) {
             const borderColor = isOn ? 'border-amber-400' : 'border-gray-200';
             const bgGradient = isOn ? 'from-amber-400 to-amber-600' : 'from-gray-400 to-gray-600';
 
-            lightCard.className = `bg-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 border-2 ${borderColor}`;
+            lightCard.className = `bg-white rounded-xl p-3.5 sm:p-5 lg:p-6 shadow-md sm:shadow-lg hover:shadow-xl transition-all duration-300 border-2 ${borderColor} flex flex-col`;
 
             lightCard.innerHTML = `
-                <div class="flex items-start justify-between mb-4">
-                    <div class="w-12 h-12 rounded-lg bg-gradient-to-br ${bgGradient} flex items-center justify-center shadow-lg transition-all duration-300 light-icon" data-light-id="${light.id}">
-                        <i class="fas fa-lightbulb text-xl text-white"></i>
+                <div class="flex items-start justify-between gap-2 mb-3 sm:mb-4">
+                    <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-br ${bgGradient} flex items-center justify-center shadow-md sm:shadow-lg shrink-0 transition-all duration-300 light-icon" data-light-id="${light.id}">
+                        <i class="fas fa-lightbulb text-base sm:text-xl text-white"></i>
                     </div>
-                    <span class="px-2 py-1 text-xs font-semibold rounded-full ${isOn ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-800'} transition-all duration-300 light-status-badge" data-light-id="${light.id}">
+                    <span class="px-2 py-0.5 sm:py-1 text-xs font-semibold rounded-full shrink-0 ${isOn ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-800'} transition-all duration-300 light-status-badge" data-light-id="${light.id}">
                         ${isOn ? 'ON' : 'OFF'}
                     </span>
                 </div>
-                <h3 class="text-lg font-bold text-gray-900 mb-1">${light.name}</h3>
+                <h3 class="text-sm sm:text-base lg:text-lg font-bold text-gray-900 mb-1 leading-snug break-words">${light.name}</h3>
                 ${light.brightness !== null && light.brightness !== undefined ? `
-                    <p class="text-sm text-gray-500 mb-3">
+                    <p class="text-xs sm:text-sm text-gray-500 mb-3">
                         <i class="fas fa-sun mr-1"></i>${Math.round(light.brightness)}% brightness
                     </p>
                 ` : '<div class="mb-3"></div>'}
-                <button onclick="toggleLight('${light.id}')" class="w-full px-3 py-2 bg-amber-600 text-white text-sm rounded-lg hover:bg-amber-700 transition-colors">
+                <button onclick="toggleLight('${light.id}')" class="mt-auto w-full px-3 py-2 bg-amber-600 text-white text-xs sm:text-sm rounded-lg hover:bg-amber-700 transition-colors">
                     <i class="fas fa-power-off mr-1"></i>Toggle
                 </button>
             `;

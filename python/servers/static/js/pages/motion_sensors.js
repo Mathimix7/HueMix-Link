@@ -409,11 +409,13 @@ function renderDevicesTable() {
         // MAC Address
         const macCell = document.createElement('td');
         macCell.className = 'px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-mono';
+        macCell.dataset.label = 'MAC Address';
         macCell.textContent = device.mac_address || 'N/A';
 
         // Battery
         const batteryCell = document.createElement('td');
         batteryCell.className = 'px-6 py-4 whitespace-nowrap';
+        batteryCell.dataset.label = 'Battery';
         if (device.battery_percent !== undefined && device.battery_percent !== null) {
             const lastUpdated = device.battery_last_updated ? new Date(device.battery_last_updated).toLocaleString() : 'Never';
             let iconClass, textColor;
@@ -444,6 +446,7 @@ function renderDevicesTable() {
         // Light Level
         const lightCell = document.createElement('td');
         lightCell.className = 'px-6 py-4 whitespace-nowrap';
+        lightCell.dataset.label = 'Light Level';
         if (device.light_level !== undefined && device.light_level !== null) {
             lightCell.innerHTML = `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10</span>`;
         } else {
@@ -453,6 +456,7 @@ function renderDevicesTable() {
         // Status
         const statusCell = document.createElement('td');
         statusCell.className = 'px-6 py-4 whitespace-nowrap';
+        statusCell.dataset.label = 'Status';
         const isConfigured = !!(config.target_id || config.room_id);
         if (isConfigured) {
             statusCell.innerHTML = '<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 items-center"><i class="fas fa-check-circle mr-1"></i> Configured</span>';
@@ -463,6 +467,7 @@ function renderDevicesTable() {
         // Enabled Toggle Switch
         const enabledCell = document.createElement('td');
         enabledCell.className = 'px-6 py-4 whitespace-nowrap';
+        enabledCell.dataset.label = 'Enabled';
         const toggleId = `toggle-${device.id}`;
         const toggleSwitch = document.createElement('label');
         toggleSwitch.className = 'relative inline-flex items-center cursor-pointer';
@@ -475,6 +480,7 @@ function renderDevicesTable() {
         // Actions
         const actionsCell = document.createElement('td');
         actionsCell.className = 'px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2';
+        actionsCell.dataset.label = 'Actions';
         
         const renameBtn = document.createElement('button');
         renameBtn.className = 'text-teal-600 hover:text-teal-900 inline-flex items-center';
@@ -780,22 +786,22 @@ function renderTimeSlots() {
         const durationSeconds = getSlotAfterDurationSeconds(slot);
         
         slotDiv.innerHTML = `
-            <div class="flex justify-between items-center">
-                <div class="flex-1">
+            <div class="flex justify-between items-start sm:items-center gap-2">
+                <div class="flex-1 min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5">
                         ${iconHtml}
                         <span class="font-medium text-gray-900">${startLabel} - ${endTime}</span>
                         ${dndBadge}
                         ${sunsetWarnBadge}
                     </div>
-                    <div class="text-sm text-gray-600 mt-1">
+                    <div class="text-sm text-gray-600 mt-1 break-words">
                         <i class="fas fa-running text-xs mr-1"></i>Motion → ${motionAction}
                     </div>
-                    <div class="text-sm text-gray-600">
+                    <div class="text-sm text-gray-600 break-words">
                         <i class="fas fa-hourglass-half text-xs mr-1"></i>After ${durationSeconds}s → ${afterAction}
                     </div>
                 </div>
-                <button onclick="deleteTimeSlot(${index}); event.stopPropagation();" class="text-red-600 hover:text-red-800 p-1 inline-flex items-center">
+                <button onclick="deleteTimeSlot(${index}); event.stopPropagation();" class="text-red-600 hover:text-red-800 p-1.5 shrink-0 inline-flex items-center">
                     <i class="fas fa-trash"></i>
                 </button>
             </div>

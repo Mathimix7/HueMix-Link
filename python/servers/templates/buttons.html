@@ -8,14 +8,14 @@
 
 {% block content %}
 <!-- Toast Notification -->
-<div id="toast-notification" class="hidden fixed top-4 right-4 z-50 max-w-md">
+<div id="toast-notification" class="hidden fixed top-3 left-3 right-3 sm:left-auto sm:top-4 sm:right-4 z-50 sm:max-w-md">
     <div id="toast-container" class="rounded-lg shadow-2xl border-l-4 border-green-500 p-4 flex items-start space-x-3 transform transition-all duration-300 ease-out bg-green-50 translate-x-full opacity-0">
         <div class="flex-shrink-0">
             <i id="toast-icon" class="fas fa-check-circle text-2xl text-green-600"></i>
         </div>
         <div class="flex-1 min-w-0">
             <p id="toast-title" class="text-sm font-semibold text-gray-900"></p>
-            <p id="toast-message" class="text-sm text-gray-700 mt-1"></p>
+            <p id="toast-message" class="text-sm text-gray-700 mt-1 break-words"></p>
         </div>
         <button onclick="hideToast()" class="flex-shrink-0 inline-flex items-center text-gray-400 hover:text-gray-600 transition-colors">
             <i class="fas fa-times"></i>
@@ -25,41 +25,41 @@
 
 <div class="max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-pink-600 to-pink-400 bg-clip-text text-transparent mb-1">
+    <div class="mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div class="min-w-0">
+                <h1 class="text-2xl sm:text-3xl md:text-4xl pb-1 font-bold bg-gradient-to-r from-pink-600 to-pink-400 bg-clip-text text-transparent mb-0.5 sm:mb-1">
                     Button Configuration
                 </h1>
-                <p class="text-gray-600">Configure your ESP-NOW button devices with rooms and scenes</p>
+                <p class="text-sm sm:text-base text-gray-600">Configure your ESP-NOW button devices with rooms and scenes</p>
             </div>
-            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+            <a href="/" class="self-start sm:self-auto shrink-0 px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
                 <i class="fas fa-arrow-left mr-2"></i>Back to Home
             </a>
         </div>
     </div>
 
     <!-- Devices List -->
-    <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
-        <div class="flex items-center justify-between mb-6">
-            <h2 class="text-xl font-semibold text-gray-800">
+    <div class="bg-white rounded-2xl shadow-lg p-4 sm:p-6 mb-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6">
+            <h2 class="text-base sm:text-xl font-semibold text-gray-800">
                 <i class="fas fa-microchip mr-2 text-pink-600"></i>Available Devices
             </h2>
-            <button onclick="refreshDevices()" class="px-4 py-2 bg-pink-600 text-white rounded-lg hover:bg-pink-700 transition-colors">
+            <button onclick="refreshDevices()" class="px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-pink-600 text-white rounded-lg hover:bg-pink-700 transition-colors">
                 <i id="refresh-icon" class="fas fa-sync-alt mr-2 transition-transform duration-500"></i>Refresh
             </button>
         </div>
 
         <!-- Devices Table -->
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200">
+        <div class="overflow-x-auto -mx-4 sm:mx-0 responsive-table-wrap">
+            <table class="min-w-full divide-y divide-gray-200 responsive-table">
                 <thead class="bg-gray-50">
                     <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Device Name</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">MAC Address</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Battery</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                        <th class="px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Device Name</th>
+                        <th class="px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">MAC Address</th>
+                        <th class="px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Battery</th>
+                        <th class="px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Status</th>
+                        <th class="px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="devices-table-body" class="bg-white divide-y divide-gray-200">
@@ -75,7 +75,7 @@
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeRenameModal()"></div>
         <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
-        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all w-full sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">
                     <i class="fas fa-edit mr-2 text-pink-600"></i>Rename Device
@@ -86,10 +86,10 @@
                 </div>
             </div>
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button type="button" onclick="saveDeviceName()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-pink-600 text-base font-medium text-white hover:bg-pink-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="saveDeviceName()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-pink-600 text-sm font-medium text-white hover:bg-pink-700 focus:outline-none sm:ml-3 sm:w-auto">
                     Save
                 </button>
-                <button type="button" onclick="closeRenameModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="closeRenameModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto">
                     Cancel
                 </button>
             </div>
@@ -98,17 +98,16 @@
 </div>
 
 <!-- Configuration Modal -->
-<div id="config-modal" class="hidden fixed z-50 inset-0 overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+<div id="config-modal" class="hidden fixed z-50 inset-0 overflow-hidden">
+    <div class="flex items-center justify-center h-full p-3 sm:p-4">
         <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeConfigModal()"></div>
-        <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
-        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full">
+        <div class="relative z-10 bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all w-full max-w-3xl max-h-[90vh] overflow-y-auto">
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg leading-6 font-medium text-gray-900">
+                <div class="flex justify-between items-start sm:items-center gap-2 mb-4">
+                    <h3 class="text-base sm:text-lg leading-6 font-medium text-gray-900 min-w-0 break-words">
                         <i class="fas fa-cog mr-2 text-pink-600"></i>Configure Button: <span id="config-device-name" class="text-pink-600"></span>
                     </h3>
-                    <div class="flex items-center space-x-2">
+                    <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
                         <button onclick="copyDeviceConfig(currentDeviceId)" title="Copy" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-gray-500 hover:text-gray-700 bg-white border border-gray-100">
                             <i class="fas fa-copy"></i>
                         </button>
@@ -129,7 +128,7 @@
                     </div>
                     <div>
                         <div class="h-4 w-40 skeleton mb-2"></div>
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div class="h-16 skeleton rounded-lg"></div>
                             <div class="h-16 skeleton rounded-lg"></div>
                             <div class="h-16 skeleton rounded-lg"></div>
@@ -188,7 +187,7 @@
                             </span>
                             <input type="text" id="search-scene" placeholder="Search scenes..." onkeyup="filterScenes()" class="w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 pl-10 focus:outline-none focus:ring-pink-500 focus:border-pink-500 w-full">
                         </div>
-                        <div id="available-scenes" class="grid grid-cols-2 gap-3 mb-4 max-h-80 overflow-y-auto p-2 border border-gray-200 rounded-lg">
+                        <div id="available-scenes" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mb-4 max-h-80 overflow-y-auto p-2 border border-gray-200 rounded-lg">
                             <!-- Available scenes will be loaded here -->
                         </div>
                     </div>
@@ -205,10 +204,10 @@
                 </div>
             </div>
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button type="button" onclick="saveConfiguration()" class="w-full inline-flex items-center justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-pink-600 text-base font-medium text-white hover:bg-pink-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="saveConfiguration()" class="w-full inline-flex items-center justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-pink-600 text-sm font-medium text-white hover:bg-pink-700 focus:outline-none sm:ml-3 sm:w-auto">
                     <i class="fas fa-save mr-2"></i>Save Configuration
                 </button>
-                <button type="button" onclick="closeConfigModal()" class="mt-3 w-full inline-flex items-centerjustify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="closeConfigModal()" class="mt-3 w-full inline-flex items-center justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto">
                     Cancel
                 </button>
             </div>
@@ -221,7 +220,7 @@
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeDeleteModal()"></div>
         <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
-        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all w-full sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="sm:flex sm:items-start">
                     <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10">
@@ -240,10 +239,10 @@
                 </div>
             </div>
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button type="button" onclick="confirmDelete()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="confirmDelete()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-sm font-medium text-white hover:bg-red-700 focus:outline-none sm:ml-3 sm:w-auto">
                     Delete
                 </button>
-                <button type="button" onclick="closeDeleteModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="closeDeleteModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto">
                     Cancel
                 </button>
             </div>
@@ -252,24 +251,23 @@
 </div>
 
 <!-- Remote Configuration Modal -->
-<div id="remote-config-modal" class="hidden fixed z-50 inset-0 overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+<div id="remote-config-modal" class="hidden fixed z-50 inset-0 overflow-hidden">
+    <div class="flex items-center justify-center h-full p-3 sm:p-4">
         <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeRemoteConfigModal()"></div>
-        <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
-        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full max-h-[90vh] overflow-y-auto">
+        <div class="relative z-10 bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <!-- Modal Header -->
-            <div class="bg-gradient-to-r from-pink-600 to-pink-500 px-4 py-5 sm:px-6">
-                <h3 class="text-lg leading-6 font-semibold text-white flex items-center">
+            <div class="bg-gradient-to-r from-pink-600 to-pink-500 px-4 py-4 sm:px-6 sm:py-5">
+                <h3 class="text-base sm:text-lg leading-6 font-semibold text-white flex items-center">
                     <i class="fas fa-gamepad mr-2"></i>Configure Remote Control
                 </h3>
-                <p class="text-pink-100 text-sm mt-1">Set up each button's action and target room</p>
+                <p class="text-pink-100 text-xs sm:text-sm mt-1">Set up each button's action and target room</p>
             </div>
             
             <!-- Modal Body -->
-            <div class="bg-white px-4 py-5 sm:px-6">
+            <div class="bg-white px-4 py-4 sm:px-6 sm:py-5">
                 <!-- Button Tabs -->
-                <div class="border-b border-gray-200 mb-3">
-                    <div id="remote-tabs" class="flex justify-center space-x-2">
+                <div class="border-b border-gray-200 mb-3 pb-2 sm:pb-0">
+                    <div id="remote-tabs" class="flex flex-wrap sm:flex-nowrap justify-center gap-1.5 sm:gap-2">
                         <!-- Tabs will be rendered here -->
                     </div>
                 </div>
@@ -282,10 +280,10 @@
             
             <!-- Modal Footer -->
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button type="button" onclick="saveRemoteConfiguration()" class="w-full inline-flex items-center justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-pink-600 text-base font-medium text-white hover:bg-pink-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm transition-colors">
+                <button type="button" onclick="saveRemoteConfiguration()" class="w-full inline-flex items-center justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-pink-600 text-sm font-medium text-white hover:bg-pink-700 focus:outline-none sm:ml-3 sm:w-auto transition-colors">
                     <i class="fas fa-save mr-2"></i>Save Configuration
                 </button>
-                <button type="button" onclick="closeRemoteConfigModal()" class="mt-3 w-full inline-flex items-center justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
+                <button type="button" onclick="closeRemoteConfigModal()" class="mt-3 w-full inline-flex items-center justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto transition-colors">
                     Cancel
                 </button>
             </div>

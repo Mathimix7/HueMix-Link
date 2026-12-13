@@ -8,9 +8,11 @@
     border-radius: 8px;
     font-size: 12px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-    transform: translate(-50%, -120%);
+    max-width: calc(100vw - 16px);
     white-space: nowrap;
-    transition: opacity 0.12s ease, transform 0.12s ease;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 0.12s ease;
     opacity: 0;
 }
 

@@ -253,21 +253,21 @@ function showPairedDevicesSkeleton() {
     
     // Create 3 skeleton cards
     const skeletonCards = Array(3).fill(0).map(() => `
-        <div class="border border-gray-200 rounded-lg p-4">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3 flex-1">
-                    <div class="w-8 h-8 skeleton"></div>
-                    <div class="flex-1">
+        <div class="border border-gray-200 rounded-lg p-3.5 sm:p-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-center gap-3 flex-1 min-w-0">
+                    <div class="w-8 h-8 skeleton shrink-0"></div>
+                    <div class="flex-1 min-w-0">
                         <div class="h-5 w-32 skeleton mb-2"></div>
-                        <div class="h-4 w-40 skeleton mb-2"></div>
+                        <div class="h-4 w-40 max-w-full skeleton mb-2"></div>
                         <div class="flex items-center gap-2">
                             <div class="h-4 w-16 skeleton"></div>
                             <div class="h-5 w-20 skeleton rounded-full"></div>
                         </div>
                     </div>
                 </div>
-                <div class="flex items-center gap-3">
-                    <div class="text-right mr-2">
+                <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <div class="text-left sm:text-right sm:mr-2">
                         <div class="h-4 w-24 skeleton mb-1"></div>
                         <div class="h-3 w-20 skeleton"></div>
                     </div>
@@ -366,22 +366,22 @@ async function loadPairedDevices() {
                 }
                 
                 return `
-                    <div class="border border-gray-200 rounded-lg p-4 hover:border-green-300 transition">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center space-x-3 flex-1">
-                                <div class="text-2xl">${icon}</div>
-                                <div class="flex-1">
-                                    <div class="font-semibold text-gray-800">${safeDeviceName}</div>
-                                    <div class="font-mono text-xs text-gray-500">${device.mac}</div>
-                                    <div class="flex items-center gap-2 mt-1">
+                    <div class="border border-gray-200 rounded-lg p-3.5 sm:p-4 hover:border-green-300 transition">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                                <div class="text-2xl shrink-0">${icon}</div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="font-semibold text-gray-800 truncate">${safeDeviceName}</div>
+                                    <div class="font-mono text-xs text-gray-500 break-all">${device.mac}</div>
+                                    <div class="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-1">
                                         <span class="text-xs text-gray-500">${device.type_name}</span>
                                         ${modeBadge}
                                         ${secBadge}
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-3">
-                                <div class="text-right mr-2">
+                            <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
+                                <div class="text-left sm:text-right sm:mr-2">
                                     <div class="text-sm font-semibold text-gray-700">${dateStr}</div>
                                     <div class="text-xs text-gray-500">${timeStr}</div>
                                 </div>

@@ -229,22 +229,22 @@ let securityReadiness = {
             const safeMac = escapeHtml(entry.mac);
             const safePin = escapeHtml(entry.pin);
             return `
-                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100">
                     <div class="flex-1 min-w-0">
-                        <div class="flex items-center flex-wrap">
+                        <div class="flex items-center flex-wrap gap-y-1">
                             <span class="font-medium text-gray-900 truncate">${displayName}</span>
                             ${badge}
                         </div>
-                        <div class="text-xs text-gray-500 font-mono mt-0.5">${safeMac} &bull; PIN: <span class="font-semibold text-gray-800">${safePin}</span></div>
+                        <div class="text-xs text-gray-500 font-mono mt-0.5 break-all">${safeMac} &bull; PIN: <span class="font-semibold text-gray-800">${safePin}</span></div>
                     </div>
-                    <div class="flex items-center gap-2 ml-3 shrink-0">
+                    <div class="flex items-center gap-2 shrink-0">
                         <button type="button" data-pin="${safePin}" onclick="copySavedPin(this.dataset.pin)"
-                                class="px-3 py-1.5 bg-blue-600 text-white text-xs rounded-lg hover:bg-blue-700 transition-colors">
+                                class="flex-1 sm:flex-none px-3 py-1.5 bg-blue-600 text-white text-xs rounded-lg hover:bg-blue-700 transition-colors">
                             <i class="fas fa-copy mr-1"></i>Copy
                         </button>
                         <button type="button" data-mac="${safeMac}" data-name="${displayName}" data-revoked="${entry.revoked ? 'true' : 'false'}"
                                 onclick="confirmDeleteSavedPin(this.dataset.mac, this.dataset.name, this.dataset.revoked === 'true')"
-                                class="px-3 py-1.5 bg-red-600 text-white text-xs rounded-lg hover:bg-red-700 transition-colors">
+                                class="flex-1 sm:flex-none px-3 py-1.5 bg-red-600 text-white text-xs rounded-lg hover:bg-red-700 transition-colors">
                             <i class="fas fa-trash-alt mr-1"></i>Delete
                         </button>
                     </div>
@@ -527,22 +527,22 @@ let securityReadiness = {
                 const listEl = document.getElementById('backup-list');
                 if (data.success && data.backups && data.backups.length > 0) {
                     listEl.innerHTML = data.backups.map(b => `
-                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                            <div class="flex-1">
-                                <div class="font-medium text-gray-900">${b.name}</div>
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                            <div class="flex-1 min-w-0">
+                                <div class="font-medium text-gray-900 break-all sm:truncate">${b.name}</div>
                                 <div class="text-sm text-gray-600">${formatSize(b.size || 0)} • ${formatDate(b.mtime)}</div>
                             </div>
-                            <div class="flex gap-2">
+                            <div class="flex flex-wrap sm:flex-nowrap gap-2 shrink-0">
                                 <button onclick="downloadBackup('${b.name}')" 
-                                        class="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors">
+                                        class="flex-1 sm:flex-none px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors">
                                     <i class="fas fa-download mr-1"></i>Download
                                 </button>
                                 <button onclick="confirmRestoreBackup('${b.name}')" 
-                                        class="px-3 py-1.5 bg-gray-600 text-white text-sm rounded-lg hover:bg-gray-700 transition-colors">
+                                        class="flex-1 sm:flex-none px-3 py-1.5 bg-gray-600 text-white text-sm rounded-lg hover:bg-gray-700 transition-colors">
                                     <i class="fas fa-undo mr-1"></i>Restore
                                 </button>
                                 <button onclick="confirmDeleteBackup('${b.name}')" 
-                                        class="px-3 py-1.5 bg-red-600 text-white text-sm rounded-lg hover:bg-red-700 transition-colors">
+                                        class="flex-1 sm:flex-none px-3 py-1.5 bg-red-600 text-white text-sm rounded-lg hover:bg-red-700 transition-colors">
                                     <i class="fas fa-trash-alt mr-1"></i>Delete
                                 </button>
                             </div>

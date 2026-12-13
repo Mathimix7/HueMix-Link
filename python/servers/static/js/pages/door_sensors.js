@@ -460,22 +460,22 @@ function renderDevicesTable() {
         row.innerHTML = `
             <td class="px-4 py-4 whitespace-nowrap">
                 <div class="flex items-center">
-                    <i class="fas fa-door-open mr-2 text-red-600"></i>
+                    <i class="fas fa-door-open mr-2 text-red-600 shrink-0"></i>
                     <div class="text-sm font-medium text-gray-900">${escapeHtml(device.name || 'Unnamed Door Sensor')}</div>
                 </div>
             </td>
-            <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600 font-mono">${escapeHtml(device.mac_address || 'N/A')}</td>
-            <td id="battery-${device.id}" class="px-4 py-4 whitespace-nowrap">${getBatteryDisplay(device)}</td>
-            <td id="light-${device.id}" class="px-4 py-4 whitespace-nowrap">${getLightDisplay(device)}</td>
-            <td id="state-${device.id}" class="px-4 py-4 whitespace-nowrap">${getStateBadge(device.state, device.last_action_at)}</td>
-            <td class="px-4 py-4 whitespace-nowrap">${getConfigStatusBadge(config)}</td>
-            <td class="px-4 py-4 whitespace-nowrap">
+            <td data-label="MAC Address" class="px-4 py-4 whitespace-nowrap text-sm text-gray-600 font-mono">${escapeHtml(device.mac_address || 'N/A')}</td>
+            <td id="battery-${device.id}" data-label="Battery" class="px-4 py-4 whitespace-nowrap">${getBatteryDisplay(device)}</td>
+            <td id="light-${device.id}" data-label="Light" class="px-4 py-4 whitespace-nowrap">${getLightDisplay(device)}</td>
+            <td id="state-${device.id}" data-label="State" class="px-4 py-4 whitespace-nowrap">${getStateBadge(device.state, device.last_action_at)}</td>
+            <td data-label="Status" class="px-4 py-4 whitespace-nowrap">${getConfigStatusBadge(config)}</td>
+            <td data-label="Enabled" class="px-4 py-4 whitespace-nowrap">
                 <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" id="toggle-${device.id}" ${enabled ? 'checked' : ''} class="sr-only peer" onchange="toggleSensorEnabled('${device.id}', this.checked)">
                     <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-red-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
                 </label>
             </td>
-            <td class="px-4 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+            <td data-label="Actions" class="px-4 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                 <button onclick="openRenameModal('${device.id}')" class="text-teal-600 hover:text-teal-900 inline-flex items-center" title="Rename">
                     <i class="fas fa-edit mr-1"></i> Rename
                 </button>
@@ -776,22 +776,22 @@ function renderTimeSlots() {
             : '';
 
         slotDiv.innerHTML = `
-            <div class="flex justify-between items-center">
-                <div class="flex-1">
+            <div class="flex justify-between items-start sm:items-center gap-2">
+                <div class="flex-1 min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5">
                         ${iconHtml}
                         <span class="font-medium text-gray-900">${escapeHtml(startLabel)} - ${escapeHtml(endTime)}</span>
                         ${dndBadge}
                         ${sunsetWarnBadge}
                     </div>
-                    <div class="text-sm text-gray-600 mt-1">
+                    <div class="text-sm text-gray-600 mt-1 break-words">
                         <i class="fas fa-door-open text-xs mr-1"></i>Door opens -> ${escapeHtml(openAction)}
                     </div>
-                    <div class="text-sm text-gray-600">
+                    <div class="text-sm text-gray-600 break-words">
                         <i class="fas fa-door-closed text-xs mr-1"></i>Door closes -> ${escapeHtml(`${closeAction}${closeDelaySuffix}`)}
                     </div>
                 </div>
-                <button onclick="deleteTimeSlot(${index}); event.stopPropagation();" class="text-red-600 hover:text-red-800 p-1 inline-flex items-center">
+                <button onclick="deleteTimeSlot(${index}); event.stopPropagation();" class="text-red-600 hover:text-red-800 p-1.5 shrink-0 inline-flex items-center">
                     <i class="fas fa-trash"></i>
                 </button>
             </div>

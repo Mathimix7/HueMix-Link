@@ -354,10 +354,10 @@ function renderEventDetailsDrawer(ev) {
                     <i class="fas fa-code"></i>${showRaw ? 'Formatted' : 'Raw JSON'}
                 </button>
             </div>
-            ${ev.reason ? `<p class="text-amber-800 bg-amber-50 rounded-md px-2.5 py-1.5 mb-2">${escapeHtml(ev.reason)}</p>` : ''}
+            ${ev.reason ? `<p class="text-amber-800 bg-amber-50 rounded-md px-2.5 py-1.5 mb-2 break-words">${escapeHtml(ev.reason)}</p>` : ''}
             ${showRaw
                 ? `<pre class="inspector-json-pre text-[11px] bg-slate-900 text-slate-100 rounded-lg p-3">${escapeHtml(JSON.stringify(ev, null, 2))}</pre>`
-                : `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-1.5 text-gray-600">
+                : `<div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-1.5 text-gray-600">
                         ${metaPairs.map(([k, v]) => `
                             <div class="truncate" title="${escapeHtml(v)}">
                                 <span class="text-gray-400">${escapeHtml(k)}:</span>
@@ -376,17 +376,17 @@ function renderSingleRow(ev) {
     const isExpanded = state.expandedIds.has(ev.id);
 
     return `
-        <div class="px-6 py-3 hover:bg-gray-50/80 transition-colors cursor-pointer" onclick="toggleEventExpand(${ev.id})">
-            <div class="flex items-start justify-between gap-3">
-                <div class="flex items-start gap-2 min-w-0 flex-1">
+        <div class="px-3 sm:px-6 py-3 hover:bg-gray-50/80 transition-colors cursor-pointer" onclick="toggleEventExpand(${ev.id})">
+            <div class="flex items-start justify-between gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
+                <div class="flex items-start flex-wrap sm:flex-nowrap gap-1.5 sm:gap-2 min-w-0 flex-1">
                     <span class="w-2 h-2 rounded-full shrink-0 mt-1.5 ${out.dot}" title="${escapeHtml(out.label)}"></span>
                     <span class="font-mono text-xs text-gray-400 shrink-0 w-[58px] mt-0.5">${escapeHtml(formatTime(ev.ts))}</span>
                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${cat.badge}">
                         <i class="fas ${cat.icon} text-[10px]"></i>${escapeHtml(cat.label)}
                     </span>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm text-gray-900 truncate">${escapeHtml(ev.summary)}</div>
-                        ${ev.reason && !isExpanded ? `<div class="mt-0.5 text-xs text-amber-700 truncate"><i class="fas fa-info-circle mr-1"></i>${escapeHtml(ev.reason)}</div>` : ''}
+                    <div class="min-w-0 w-full sm:w-auto sm:flex-1">
+                        <div class="text-sm text-gray-900 break-words sm:truncate">${escapeHtml(ev.summary)}</div>
+                        ${ev.reason && !isExpanded ? `<div class="mt-0.5 text-xs text-amber-700 break-words sm:truncate"><i class="fas fa-info-circle mr-1"></i>${escapeHtml(ev.reason)}</div>` : ''}
                     </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0 text-xs mt-0.5">
@@ -395,7 +395,7 @@ function renderSingleRow(ev) {
                     <i class="fas fa-chevron-${isExpanded ? 'up' : 'down'} text-gray-400 text-[11px] ml-1"></i>
                 </div>
             </div>
-            ${isExpanded ? `<div class="pl-[74px]">${renderEventDetailsDrawer(ev)}</div>` : ''}
+            ${isExpanded ? `<div class="pl-0 sm:pl-[74px]">${renderEventDetailsDrawer(ev)}</div>` : ''}
         </div>
     `;
 }
@@ -431,15 +431,15 @@ function renderTraceRow(groupEvents) {
     return `
         <div class="${isOpen ? 'bg-gray-50/50' : ''}">
             <!-- Collapsed / Header 1-line summary -->
-            <div class="px-6 py-3 hover:bg-gray-50 transition-colors cursor-pointer" onclick="toggleTraceExpand('${escapeHtml(traceId)}')">
-                <div class="flex items-center justify-between gap-3 flex-wrap">
-                    <div class="flex items-center gap-2 min-w-0 flex-1">
+            <div class="px-3 sm:px-6 py-3 hover:bg-gray-50 transition-colors cursor-pointer" onclick="toggleTraceExpand('${escapeHtml(traceId)}')">
+                <div class="flex items-center justify-between gap-2 sm:gap-3 flex-wrap">
+                    <div class="flex items-center flex-wrap sm:flex-nowrap gap-1.5 sm:gap-2 min-w-0 flex-1">
                         <span class="w-2 h-2 rounded-full shrink-0 ${outMeta.dot}" title="${escapeHtml(outMeta.label)}"></span>
                         <span class="font-mono text-xs text-gray-400 shrink-0 w-[58px]">${escapeHtml(formatTime(root.ts))}</span>
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${rootCat.badge}">
                             <i class="fas ${rootCat.icon} text-[10px]"></i>${escapeHtml(rootCat.label)}
                         </span>
-                        <div class="min-w-0 truncate text-sm">
+                        <div class="min-w-0 w-full sm:w-auto sm:truncate text-sm break-words">
                             <span class="font-medium text-gray-900">${escapeHtml(root.summary)}</span>
                             ${resultStep ? `<span class="text-gray-400 mx-1.5">&rarr;</span><span class="${topOutcome === 'skipped' ? 'text-amber-700' : 'text-gray-600'}">${escapeHtml(resultStep.summary)}</span>` : ''}
                         </div>
@@ -456,7 +456,7 @@ function renderTraceRow(groupEvents) {
 
             <!-- Flat, borderless expanded step list -->
             ${isOpen ? `
-                <div class="px-6 pb-3.5 pt-0.5 pl-[42px]">
+                <div class="px-3 sm:px-6 pb-3.5 pt-0.5 pl-4 sm:pl-[42px]">
                     <div class="trace-steps-list space-y-1">
                         ${groupEvents.map((ev, idx) => {
                             const c = getBadgeMeta(ev);
@@ -464,17 +464,17 @@ function renderTraceRow(groupEvents) {
                             const stepExpanded = state.expandedIds.has(ev.id);
                             const offsetLabel = idx === 0 ? '0 ms' : `+${ev.elapsed_ms ?? 0} ms`;
                             return `
-                                <div class="trace-step-row rounded-lg px-2.5 py-1.5 hover:bg-white transition-colors cursor-pointer" onclick="event.stopPropagation(); toggleEventExpand(${ev.id})">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <div class="flex items-start gap-2 min-w-0 flex-1">
+                                <div class="trace-step-row rounded-lg px-2 sm:px-2.5 py-1.5 hover:bg-white transition-colors cursor-pointer" onclick="event.stopPropagation(); toggleEventExpand(${ev.id})">
+                                    <div class="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
+                                        <div class="flex items-start flex-wrap sm:flex-nowrap gap-1.5 sm:gap-2 min-w-0 flex-1">
                                             <span class="font-mono text-[11px] text-gray-400 w-[50px] shrink-0 mt-0.5">${escapeHtml(offsetLabel)}</span>
                                             <span class="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${o.dot}"></span>
                                             <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0 ${c.badge}">
                                                 <i class="fas ${c.icon} text-[9px]"></i>${escapeHtml(c.label)}
                                             </span>
-                                            <div class="min-w-0 flex-1">
-                                                <div class="text-xs text-gray-800 truncate">${escapeHtml(ev.summary)}</div>
-                                                ${ev.reason && !stepExpanded ? `<div class="mt-0.5 text-[11px] text-amber-700"><i class="fas fa-info-circle mr-1"></i>${escapeHtml(ev.reason)}</div>` : ''}
+                                            <div class="min-w-0 w-full sm:w-auto sm:flex-1">
+                                                <div class="text-xs text-gray-800 break-words sm:truncate">${escapeHtml(ev.summary)}</div>
+                                                ${ev.reason && !stepExpanded ? `<div class="mt-0.5 text-[11px] text-amber-700 break-words"><i class="fas fa-info-circle mr-1"></i>${escapeHtml(ev.reason)}</div>` : ''}
                                             </div>
                                         </div>
                                         <div class="flex items-center gap-1.5 shrink-0 mt-0.5">

@@ -62,28 +62,28 @@ function displayRooms(rooms) {
         const borderColor = isOn ? 'border-blue-400' : 'border-blue-100';
         const bgGradient = isOn ? 'from-blue-400 to-blue-600' : 'from-blue-300 to-blue-500';
         
-        roomCard.className = `bg-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 border-2 ${borderColor}`;
+        roomCard.className = `bg-white rounded-xl p-4 sm:p-6 shadow-md sm:shadow-lg hover:shadow-xl transition-all duration-300 border-2 ${borderColor} flex flex-col`;
         roomCard.setAttribute('data-room-id', room.id);
         roomCard.setAttribute('data-room-state', isOn ? 'on' : 'off');
         
         roomCard.innerHTML = `
-            <div class="flex items-start justify-between mb-4">
-                <div class="w-12 h-12 rounded-lg bg-gradient-to-br ${bgGradient} flex items-center justify-center shadow-lg room-icon">
-                    <i class="fas fa-door-open text-xl text-white"></i>
+            <div class="flex items-start justify-between gap-2 mb-3 sm:mb-4">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-br ${bgGradient} flex items-center justify-center shadow-md sm:shadow-lg shrink-0 room-icon">
+                    <i class="fas fa-door-open text-lg sm:text-xl text-white"></i>
                 </div>
-                <span class="px-2 py-1 text-xs font-semibold rounded-full ${isOn ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'} room-status-badge">
+                <span class="px-2.5 py-1 text-xs font-semibold rounded-full shrink-0 ${isOn ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'} room-status-badge">
                     ${isOn ? 'ON' : 'OFF'}
                 </span>
             </div>
-            <h3 class="text-lg font-bold text-gray-900 mb-2">${room.name}</h3>
-            <p class="text-sm text-gray-500 mb-4">
+            <h3 class="text-base sm:text-lg font-bold text-gray-900 mb-1 sm:mb-2 truncate">${room.name}</h3>
+            <p class="text-xs sm:text-sm text-gray-500 mb-3 sm:mb-4">
                 <i class="fas fa-lightbulb mr-1"></i>${room.light_count} light${room.light_count !== 1 ? 's' : ''}
             </p>
-            <div class="flex gap-2">
-                <button onclick="toggleRoom('${room.id}')" class="flex-1 px-3 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors">
+            <div class="mt-auto flex gap-2">
+                <button onclick="toggleRoom('${room.id}')" class="flex-1 px-3 py-2.5 sm:py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors">
                     <i class="fas fa-power-off mr-1"></i>Toggle
                 </button>
-                <button onclick="viewRoomDetails('${room.id}', '${room.name.replace(/'/g, "\\'")}')" class="flex-1 px-3 py-2 bg-gray-600 text-white text-sm rounded-lg hover:bg-gray-700 transition-colors">
+                <button onclick="viewRoomDetails('${room.id}', '${room.name.replace(/'/g, "\\'")}')" class="flex-1 px-3 py-2.5 sm:py-2 bg-gray-600 text-white text-sm rounded-lg hover:bg-gray-700 transition-colors">
                     <i class="fas fa-info-circle mr-1"></i>Details
                 </button>
             </div>
@@ -152,22 +152,25 @@ function toggleRoom(roomId) {
 function viewRoomDetails(roomId, roomName) {
     // Create modal for room details
     const modal = document.createElement('div');
-    modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+    modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-3 sm:p-4';
     modal.id = 'room-details-modal';
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeRoomDetails();
+    });
     
     modal.innerHTML = `
-        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-            <div class="p-6 border-b border-gray-200">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-2xl font-bold text-gray-900">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] sm:max-h-[80vh] flex flex-col overflow-hidden">
+            <div class="p-4 sm:p-6 border-b border-gray-200 shrink-0">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-lg sm:text-2xl font-bold text-gray-900 min-w-0 truncate">
                         <i class="fas fa-door-open text-blue-600 mr-2"></i>${roomName}
                     </h2>
-                    <button onclick="closeRoomDetails()" class="text-gray-500 hover:text-gray-700">
-                        <i class="fas fa-times text-2xl"></i>
+                    <button onclick="closeRoomDetails()" aria-label="Close" class="p-1.5 -mr-1.5 text-gray-500 hover:text-gray-700 shrink-0">
+                        <i class="fas fa-times text-xl sm:text-2xl"></i>
                     </button>
                 </div>
             </div>
-            <div id="room-details-content" class="p-6">
+            <div id="room-details-content" class="p-4 sm:p-6 overflow-y-auto">
                 <div class="flex items-center justify-center py-12">
                     <div class="spinner"></div>
                 </div>
@@ -210,23 +213,23 @@ function displayRoomDetails(room) {
             ${room.lights.length > 0 ? `
                 <div class="space-y-2">
                     ${room.lights.map(light => `
-                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                            <div class="flex items-center">
-                                <div class="w-8 h-8 rounded-lg bg-gradient-to-br ${light.on ? 'from-amber-400 to-amber-600' : 'from-gray-400 to-gray-600'} flex items-center justify-center mr-3 transition-all duration-300">
+                        <div class="flex items-center justify-between gap-2 p-2.5 sm:p-3 bg-gray-50 rounded-lg">
+                            <div class="flex items-center min-w-0 flex-1">
+                                <div class="w-8 h-8 rounded-lg bg-gradient-to-br ${light.on ? 'from-amber-400 to-amber-600' : 'from-gray-400 to-gray-600'} flex items-center justify-center mr-2.5 sm:mr-3 shrink-0 transition-all duration-300">
                                     <i class="fas fa-lightbulb text-sm text-white"></i>
                                 </div>
-                                <div>
-                                    <p class="font-medium text-gray-900">${light.name}</p>
+                                <div class="min-w-0">
+                                    <p class="font-medium text-sm sm:text-base text-gray-900 truncate">${light.name}</p>
                                     ${light.brightness !== null && light.brightness !== undefined ? `
                                         <p class="text-xs text-gray-500">Brightness: ${Math.round(light.brightness)}%</p>
                                     ` : ''}
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                                 <span class="px-2 py-1 text-xs font-semibold rounded-full ${light.on ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-800'}">
                                     ${light.on ? 'ON' : 'OFF'}
                                 </span>
-                                <button onclick="toggleLightInModal('${light.id}', '${room.id}')" class="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors">
+                                <button onclick="toggleLightInModal('${light.id}', '${room.id}')" class="px-3 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors">
                                     Toggle
                                 </button>
                             </div>
@@ -237,20 +240,20 @@ function displayRoomDetails(room) {
         </div>
         
         <div>
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-semibold text-gray-900">
+            <div class="flex items-center justify-between mb-3 sm:mb-4">
+                <h3 class="text-base sm:text-lg font-semibold text-gray-900">
                     <i class="fas fa-palette mr-2 text-pink-600"></i>Scenes (${room.scenes.length})
                 </h3>
             </div>
             ${room.scenes.length > 0 ? `
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
                     ${room.scenes.map(scene => `
-                        <button onclick="activateSceneInModal('${scene.id}', '${scene.name.replace(/'/g, "\\'")}')" class="p-3 bg-gradient-to-br from-pink-50 to-white border-2 border-pink-100 hover:border-pink-400 rounded-lg text-left transition-all hover:shadow-md">
-                            <div class="flex items-center">
-                                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-pink-400 to-pink-600 flex items-center justify-center mr-2">
+                        <button onclick="activateSceneInModal('${scene.id}', '${scene.name.replace(/'/g, "\\'")}')" class="p-2.5 sm:p-3 bg-gradient-to-br from-pink-50 to-white border-2 border-pink-100 hover:border-pink-400 rounded-lg text-left transition-all hover:shadow-md">
+                            <div class="flex items-center min-w-0">
+                                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-pink-400 to-pink-600 flex items-center justify-center mr-2 shrink-0">
                                     <i class="fas fa-palette text-sm text-white"></i>
                                 </div>
-                                <p class="font-medium text-gray-900 text-sm">${scene.name}</p>
+                                <p class="font-medium text-gray-900 text-sm truncate">${scene.name}</p>
                             </div>
                         </button>
                     `).join('')}

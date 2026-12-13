@@ -1,3 +1,5 @@
+const STATUS_BADGE_BASE = 'inline-flex items-center shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-full';
+
 // Load status information on page load
 window.addEventListener('DOMContentLoaded', function() {
     loadSystemStatus();
@@ -13,25 +15,25 @@ function loadSystemStatus() {
             const infoEl = document.getElementById('bridge-info');
             
             if (data.configured && data.connected) {
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-green-100 text-green-600`;
                 statusEl.innerHTML = '<i class="fas fa-check-circle mr-1"></i>Connected';
                 infoEl.textContent = `${data.ip} - ${data.name || 'Hue Bridge'}`;
                 
                 // Load counts since bridge is connected
                 loadOverviewCounts();
             } else if (data.configured && !data.connected) {
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-red-100 text-red-600`;
                 statusEl.innerHTML = '<i class="fas fa-times-circle mr-1"></i>Offline';
                 infoEl.textContent = `${data.ip} - Bridge not responding`;
             } else {
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-yellow-100 text-yellow-600`;
                 statusEl.innerHTML = '<i class="fas fa-exclamation-triangle mr-1"></i>Not Configured';
                 infoEl.textContent = 'Please configure bridge connection';
             }
         })
         .catch(err => {
             console.error('Error loading bridge status:', err);
-            document.getElementById('bridge-status').className = 'px-3 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-600';
+            document.getElementById('bridge-status').className = `${STATUS_BADGE_BASE} bg-gray-100 text-gray-600`;
             document.getElementById('bridge-status').innerHTML = '<i class="fas fa-question-circle mr-1"></i>Unknown';
             document.getElementById('bridge-info').textContent = 'Unable to check status';
         });
@@ -44,18 +46,18 @@ function loadSystemStatus() {
             const infoEl = document.getElementById('udp-info');
             
             if (data.running) {
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-green-100 text-green-600`;
                 statusEl.innerHTML = '<i class="fas fa-check-circle mr-1"></i>Running';
                 infoEl.textContent = `Port ${data.port} • ${data.gateways || 0} gateways`;
             } else {
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-red-100 text-red-600`;
                 statusEl.innerHTML = '<i class="fas fa-times-circle mr-1"></i>Stopped';
                 infoEl.textContent = 'UDP network is not running';
             }
         })
         .catch(err => {
             console.error('Error loading UDP status:', err);
-            document.getElementById('udp-status').className = 'px-3 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-600';
+            document.getElementById('udp-status').className = `${STATUS_BADGE_BASE} bg-gray-100 text-gray-600`;
             document.getElementById('udp-status').innerHTML = '<i class="fas fa-question-circle mr-1"></i>Unknown';
             document.getElementById('udp-info').textContent = 'Unable to check status';
         });
@@ -72,18 +74,18 @@ function loadSystemStatus() {
                 const ram = typeof data.ram_percent === 'number' ? `${data.ram_percent.toFixed(1)}%` : '--';
                 const temp = typeof data.temperature_c === 'number' ? `${data.temperature_c.toFixed(1)} C` : 'N/A';
 
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-green-100 text-green-600`;
                 statusEl.innerHTML = '<i class="fas fa-check-circle mr-1"></i>Live';
                 infoEl.textContent = `CPU ${cpu} • RAM ${ram} • Temp ${temp}`;
             } else {
-                statusEl.className = 'px-3 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-600';
+                statusEl.className = `${STATUS_BADGE_BASE} bg-yellow-100 text-yellow-600`;
                 statusEl.innerHTML = '<i class="fas fa-exclamation-triangle mr-1"></i>Unavailable';
                 infoEl.textContent = data.error || 'System metrics unavailable';
             }
         })
         .catch(err => {
             console.error('Error loading system metrics:', err);
-            document.getElementById('system-status').className = 'px-3 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-600';
+            document.getElementById('system-status').className = `${STATUS_BADGE_BASE} bg-gray-100 text-gray-600`;
             document.getElementById('system-status').innerHTML = '<i class="fas fa-question-circle mr-1"></i>Unknown';
             document.getElementById('system-info').textContent = 'Unable to check status';
         });

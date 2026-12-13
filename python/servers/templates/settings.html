@@ -8,36 +8,36 @@
 
 {% block content %}
 <div class="max-w-7xl mx-auto">
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-blue-700 to-blue-600 bg-clip-text text-transparent mb-1">
+    <div class="mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div class="min-w-0">
+                <h1 class="text-2xl sm:text-4xl pb-1 font-bold bg-gradient-to-r from-blue-700 to-blue-600 bg-clip-text text-transparent mb-0.5 sm:mb-1">
                     Settings
                 </h1>
-                <p class="text-gray-600">Manage server settings and backup options</p>
+                <p class="text-sm sm:text-base text-gray-600">Manage server settings and backup options</p>
             </div>
-            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+            <a href="/" class="self-start sm:self-auto shrink-0 px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
                 <i class="fas fa-arrow-left mr-2"></i>Back to Home
             </a>
         </div>
     </div>
     
     <!-- Server Configuration Section -->
-    <div class="bg-white rounded-xl shadow-md p-6 mb-6">
-        <h2 class="text-xl font-semibold text-gray-900 mb-4 pb-3 border-b border-gray-200">
+    <div class="bg-white rounded-xl shadow-md p-4 sm:p-6 mb-6">
+        <h2 class="text-base sm:text-xl font-semibold text-gray-900 mb-3 sm:mb-4 pb-2.5 sm:pb-3 border-b border-gray-200">
             <i class="fas fa-server text-blue-600 mr-2"></i>Server Configuration
         </h2>
         
         <div class="space-y-4">
             <!-- UDP Port Setting -->
-            <div class="flex items-center justify-between py-3">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">UDP Server Port</h3>
-                    <p class="text-sm text-gray-600 mt-1">Port for ESP32 button gateways to connect (default: 7777)</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-2.5 sm:py-3">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">UDP Server Port</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Port for ESP32 button gateways to connect (default: 7777)</p>
                 </div>
-                <div class="ml-4">
+                <div class="sm:ml-4 shrink-0">
                     <input type="number" id="udp-port-input" min="1" max="65535" 
-                           class="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                           class="w-full sm:w-32 px-3 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                 </div>
             </div>
             
@@ -54,12 +54,12 @@
             </div> -->
             
             <!-- Dev Mode Toggle -->
-            <div class="flex items-center justify-between py-3 border-t border-gray-100">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Developer Mode</h3>
-                    <p class="text-sm text-gray-600 mt-1">Enable advanced features and debugging tools</p>
+            <div class="flex items-center justify-between gap-4 py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Developer Mode</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Enable advanced features and debugging tools</p>
                 </div>
-                <div class="ml-4">
+                <div class="shrink-0">
                     <label class="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" id="dev-mode-toggle" class="sr-only peer">
                         <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
@@ -70,7 +70,7 @@
             <!-- Save Button -->
             <div class="pt-4 border-t border-gray-100">
                 <button onclick="saveAndRestartSettings()" 
-                        class="w-full sm:w-auto px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
+                        class="w-full sm:w-auto px-6 py-2.5 text-sm sm:text-base bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
                     <i class="fas fa-save mr-2"></i>Save
                 </button>
             </div>
@@ -78,19 +78,19 @@
     </div>
 
     <!-- Serial Gateway Configuration Section -->
-    <div class="bg-white rounded-xl shadow-md p-6 mb-6">
-        <h2 class="text-xl font-semibold text-gray-900 mb-4 pb-3 border-b border-gray-200">
+    <div class="bg-white rounded-xl shadow-md p-4 sm:p-6 mb-6">
+        <h2 class="text-base sm:text-xl font-semibold text-gray-900 mb-3 sm:mb-4 pb-2.5 sm:pb-3 border-b border-gray-200">
             <i class="fas fa-server text-blue-600 mr-2"></i>Serial Gateway Configuration
         </h2>
         
         <div class="space-y-4">
             <!-- Enable Serial Gateway -->
-            <div class="flex items-center justify-between py-3">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Enable USB Serial Gateway</h3>
-                    <p class="text-sm text-gray-600 mt-1">Allow radio node to connect via USB serial cable</p>
+            <div class="flex items-center justify-between gap-4 py-2.5 sm:py-3">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Enable USB Serial Gateway</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Allow radio node to connect via USB serial cable</p>
                 </div>
-                <div class="ml-4">
+                <div class="shrink-0">
                     <label class="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" id="serial-gateway-enabled" class="sr-only peer" onchange="onSerialGatewayEnabledChange()">
                         <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
@@ -99,19 +99,19 @@
             </div>
             
             <!-- Serial Port -->
-            <div id="serial-port-container" class="hidden py-3 border-t border-gray-100">
-                <div class="flex items-center justify-between">
-                    <div class="flex-1">
-                        <h3 class="font-medium text-gray-900">Serial Port</h3>
-                        <p class="text-sm text-gray-600 mt-1">Select the USB serial port detected by the backend</p>
+            <div id="serial-port-container" class="hidden py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="flex-1 min-w-0">
+                        <h3 class="text-sm sm:text-base font-medium text-gray-900">Serial Port</h3>
+                        <p class="text-xs sm:text-sm text-gray-600 mt-1">Select the USB serial port detected by the backend</p>
                     </div>
-                    <div class="ml-4 flex items-center gap-2">
+                    <div class="sm:ml-4 flex items-center gap-2 shrink-0">
                         <select id="serial-gateway-port"
-                                class="w-56 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                class="flex-1 sm:flex-none sm:w-56 min-w-0 px-3 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="">Loading serial ports...</option>
                         </select>
                         <button type="button" onclick="loadSerialGatewayPorts()"
-                                class="px-3 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors">
+                                class="px-3 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors shrink-0">
                             <i class="fas fa-rotate-right"></i>
                         </button>
                     </div>
@@ -119,15 +119,15 @@
             </div>
             
             <!-- Baudrate -->
-            <div id="serial-baudrate-container" class="hidden py-3 border-t border-gray-100">
-                <div class="flex items-center justify-between">
-                    <div class="flex-1">
-                        <h3 class="font-medium text-gray-900">Baudrate</h3>
-                        <p class="text-sm text-gray-600 mt-1">Communication speed (default: 460800 for HueMix)</p>
+            <div id="serial-baudrate-container" class="hidden py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="flex-1 min-w-0">
+                        <h3 class="text-sm sm:text-base font-medium text-gray-900">Baudrate</h3>
+                        <p class="text-xs sm:text-sm text-gray-600 mt-1">Communication speed (default: 460800 for HueMix)</p>
                     </div>
-                    <div class="ml-4">
+                    <div class="sm:ml-4 shrink-0">
                         <select id="serial-gateway-baudrate"
-                                class="w-48 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                class="w-full sm:w-48 px-3 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="9600">9600</option>
                             <option value="115200">115200</option>
                             <option value="460800" selected>460800 (HueMix default)</option>
@@ -141,7 +141,7 @@
             <!-- Save Button -->
             <div class="pt-4 border-t border-gray-100">
                 <button onclick="saveSerialGatewaySettings()" 
-                        class="w-full sm:w-auto px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
+                        class="w-full sm:w-auto px-6 py-2.5 text-sm sm:text-base bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
                     <i class="fas fa-save mr-2"></i>Save Serial Gateway Settings
                 </button>
             </div>
@@ -149,15 +149,15 @@
     </div>
 
     <!-- Security v2 Configuration Section -->
-    <div class="bg-white rounded-xl shadow-md p-6 mb-6">
-        <h2 class="text-xl font-semibold text-gray-900 mb-4 pb-3 border-b border-gray-200">
+    <div class="bg-white rounded-xl shadow-md p-4 sm:p-6 mb-6">
+        <h2 class="text-base sm:text-xl font-semibold text-gray-900 mb-3 sm:mb-4 pb-2.5 sm:pb-3 border-b border-gray-200">
             <i class="fas fa-shield-alt text-blue-600 mr-2"></i>Protocol Security (v2)
         </h2>
 
-        <div id="security-v2-gateway-banner" class="hidden mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+        <div id="security-v2-gateway-banner" class="hidden mb-4 p-3.5 sm:p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <div class="flex items-start">
                 <i class="fas fa-exclamation-triangle text-amber-600 mt-0.5 mr-3"></i>
-                <div class="text-sm text-amber-800">
+                <div class="text-xs sm:text-sm text-amber-800">
                     <p class="font-medium">Update all gateways to firmware 4.0.0+ before enabling Security v2</p>
                     <p id="security-v2-outdated-list" class="mt-1 text-amber-700"></p>
                     <a href="/ota" class="inline-block mt-2 font-medium text-amber-900 underline hover:text-amber-700">
@@ -169,12 +169,12 @@
 
         <div class="space-y-4">
             <!-- Enable Security v2 -->
-            <div class="flex items-center justify-between py-3">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Enable Security v2</h3>
-                    <p class="text-sm text-gray-600 mt-1">Enable AES-128-GCM encrypted communication and ECDH+PIN pairing for v2 devices (requires all gateways on firmware 4.0.0+)</p>
+            <div class="flex items-center justify-between gap-4 py-2.5 sm:py-3">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Enable Security v2</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Enable AES-128-GCM encrypted communication and ECDH+PIN pairing for v2 devices (requires all gateways on firmware 4.0.0+)</p>
                 </div>
-                <div class="ml-4">
+                <div class="shrink-0">
                     <label class="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" id="security-v2-enabled" class="sr-only peer" onchange="onSecurityV2Toggle(this)">
                         <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
@@ -183,12 +183,12 @@
             </div>
 
             <!-- Require v2 for new pairings -->
-            <div class="flex items-center justify-between py-3 border-t border-gray-100">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Require Security v2 for New Pairings</h3>
-                    <p class="text-sm text-gray-600 mt-1">Refuse legacy v1 pairing requests (existing paired v1 devices keep working while legacy v1 is allowed)</p>
+            <div class="flex items-center justify-between gap-4 py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Require Security v2 for New Pairings</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Refuse legacy v1 pairing requests (existing paired v1 devices keep working while legacy v1 is allowed)</p>
                 </div>
-                <div class="ml-4">
+                <div class="shrink-0">
                     <label class="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" id="security-require-v2" class="sr-only peer" onchange="onRequireV2Toggle(this)">
                         <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
@@ -197,13 +197,13 @@
             </div>
 
             <!-- Allow Legacy v1 Traffic -->
-            <div class="flex items-center justify-between py-3 border-t border-gray-100">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Allow Legacy v1 Devices</h3>
-                    <p class="text-sm text-gray-600 mt-1">Turn off to reject all unencrypted v1 traffic once all devices are upgraded to Security v2</p>
+            <div class="flex items-center justify-between gap-4 py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Allow Legacy v1 Devices</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Turn off to reject all unencrypted v1 traffic once all devices are upgraded to Security v2</p>
                     <p id="security-v1-count-hint" class="hidden text-xs text-amber-700 mt-1"></p>
                 </div>
-                <div class="ml-4">
+                <div class="shrink-0">
                     <label class="relative inline-flex items-center cursor-pointer">
                         <input type="checkbox" id="security-allow-v1" class="sr-only peer" checked onchange="onAllowV1Toggle(this)">
                         <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
@@ -212,15 +212,15 @@
             </div>
 
             <!-- Saved Device PINs (Modal trigger) -->
-            <div class="flex items-center justify-between py-3 border-t border-gray-100">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Saved Device PINs</h3>
-                    <p class="text-sm text-gray-600 mt-1">View, copy, or permanently delete saved 6-digit pairing PINs (including removed/revoked devices)</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Saved Device PINs</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">View, copy, or permanently delete saved 6-digit pairing PINs (including removed/revoked devices)</p>
                     <p id="security-pins-summary" class="text-xs text-gray-500 mt-1"></p>
                 </div>
-                <div class="ml-4">
+                <div class="sm:ml-4 shrink-0">
                     <button type="button" onclick="openSecurityPinsModal()"
-                            class="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-800 transition-colors inline-flex items-center text-sm font-medium">
+                            class="w-full sm:w-auto px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-800 transition-colors inline-flex items-center justify-center text-sm font-medium">
                         <i class="fas fa-key mr-2"></i><span id="manage-pins-btn-label">Manage PINs</span>
                     </button>
                 </div>
@@ -229,35 +229,35 @@
     </div>
 
     <!-- Backup & Restore Section -->
-    <div class="bg-white rounded-xl shadow-md p-6 mb-6">
-        <h2 class="text-xl font-semibold text-gray-900 mb-4 pb-3 border-b border-gray-200">
+    <div class="bg-white rounded-xl shadow-md p-4 sm:p-6 mb-6">
+        <h2 class="text-base sm:text-xl font-semibold text-gray-900 mb-3 sm:mb-4 pb-2.5 sm:pb-3 border-b border-gray-200">
             <i class="fas fa-database text-blue-600 mr-2"></i>Backup & Restore
         </h2>
         
         <div class="space-y-4">
             <!-- Create Backup -->
-            <div class="flex items-center justify-between py-3">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Create Backup</h3>
-                    <p class="text-sm text-gray-600 mt-1">Download a backup of all your configuration and data</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-2.5 sm:py-3">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Create Backup</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Download a backup of all your configuration and data</p>
                 </div>
-                <div class="ml-4">
+                <div class="sm:ml-4 shrink-0">
                     <button onclick="createBackup()" 
-                            class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                            class="w-full sm:w-auto px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
                         <i class="fas fa-download mr-2"></i>Create & Download
                     </button>
                 </div>
             </div>
             
             <!-- Restore from Backup -->
-            <div class="flex items-center justify-between py-3 border-t border-gray-100">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Restore from Backup</h3>
-                    <p class="text-sm text-gray-600 mt-1">Upload and restore a previous backup file</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-2.5 sm:py-3 border-t border-gray-100">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Restore from Backup</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Upload and restore a previous backup file</p>
                 </div>
-                <div class="ml-4">
+                <div class="sm:ml-4 shrink-0">
                     <label for="backup-file-input" 
-                           class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors cursor-pointer inline-block">
+                           class="w-full sm:w-auto text-center px-4 py-2 text-sm sm:text-base bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors cursor-pointer inline-block">
                         <i class="fas fa-upload mr-2"></i>Choose File
                     </label>
                     <input type="file" id="backup-file-input" accept=".tar.gz,.tgz" onchange="handleBackupFileSelected(this)">
@@ -266,28 +266,28 @@
             
             <!-- Available Backups -->
             <div class="pt-3 border-t border-gray-100">
-                <h3 class="font-medium text-gray-900 mb-3">Available Backups</h3>
-                <p class="text-sm text-gray-600 mb-3">Previously created backups on this server</p>
+                <h3 class="text-sm sm:text-base font-medium text-gray-900 mb-2 sm:mb-3">Available Backups</h3>
+                <p class="text-xs sm:text-sm text-gray-600 mb-3">Previously created backups on this server</p>
                 <div id="backup-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
             </div>
         </div>
     </div>
 
     <!-- Danger Zone Section -->
-    <div class="bg-white rounded-xl shadow-md p-6 border-2 border-red-200">
-        <h2 class="text-xl font-semibold text-red-700 mb-4 pb-3 border-b border-red-200">
+    <div class="bg-white rounded-xl shadow-md p-4 sm:p-6 border-2 border-red-200">
+        <h2 class="text-base sm:text-xl font-semibold text-red-700 mb-3 sm:mb-4 pb-2.5 sm:pb-3 border-b border-red-200">
             <i class="fas fa-exclamation-triangle text-red-600 mr-2"></i>Danger Zone
         </h2>
         
         <div class="space-y-4">
-            <div class="flex items-center justify-between py-3">
-                <div class="flex-1">
-                    <h3 class="font-medium text-gray-900">Reset Everything</h3>
-                    <p class="text-sm text-gray-600 mt-1">Delete all devices, sensors, bridges, plugins, and configurations. A backup will be downloaded before reset.</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-2.5 sm:py-3">
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-sm sm:text-base font-medium text-gray-900">Reset Everything</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Delete all devices, sensors, bridges, plugins, and configurations. A backup will be downloaded before reset.</p>
                 </div>
-                <div class="ml-4">
+                <div class="sm:ml-4 shrink-0">
                     <button onclick="confirmResetEverything()" 
-                            class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
+                            class="w-full sm:w-auto px-4 py-2 text-sm sm:text-base bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
                         <i class="fas fa-trash-alt mr-2"></i>Reset Everything
                     </button>
                 </div>
@@ -297,24 +297,24 @@
 </div>
 
 <!-- Saved Device PINs Modal -->
-<div id="security-pins-modal" class="hidden fixed inset-0 z-40 overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen px-4 py-6">
+<div id="security-pins-modal" class="hidden fixed inset-0 z-40 overflow-hidden">
+    <div class="flex items-center justify-center h-full p-3 sm:p-4">
         <div class="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onclick="closeSecurityPinsModal()"></div>
 
-        <div class="relative bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:max-w-2xl sm:w-full z-10">
-            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-                <div>
+        <div class="relative bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto z-10">
+            <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex items-start sm:items-center justify-between gap-2">
+                <div class="min-w-0">
                     <h3 class="text-lg font-semibold text-gray-900">
                         <i class="fas fa-key text-blue-600 mr-2"></i>Saved Device PINs
                     </h3>
                     <p class="text-xs text-gray-500 mt-0.5">Deleting a device revokes its radio access immediately while keeping its PIN here for re-pairing.</p>
                 </div>
-                <button type="button" onclick="closeSecurityPinsModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                <button type="button" onclick="closeSecurityPinsModal()" class="text-gray-400 hover:text-gray-600 transition-colors p-1 shrink-0">
                     <i class="fas fa-times text-lg"></i>
                 </button>
             </div>
 
-            <div class="px-6 py-4 space-y-3">
+            <div class="px-4 sm:px-6 py-4 space-y-3">
                 <div class="flex flex-col sm:flex-row gap-2">
                     <div class="relative flex-1">
                         <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
@@ -352,7 +352,7 @@
     <div class="flex items-center justify-center min-h-screen px-4">
         <div class="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onclick="closeModal()"></div>
         
-        <div class="relative bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:max-w-lg sm:w-full z-10">
+        <div class="relative bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all w-full sm:max-w-lg sm:w-full z-10">
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="flex items-start">
                     <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10">
@@ -368,11 +368,11 @@
             </div>
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
                 <button type="button" id="modal-confirm-btn" onclick="confirmAction()" 
-                        class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:ml-3 sm:w-auto sm:text-sm">
+                        class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-red-600 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:ml-3 sm:w-auto">
                     Confirm
                 </button>
                 <button type="button" onclick="closeModal()" 
-                        class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
+                        class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto">
                     Cancel
                 </button>
             </div>
@@ -381,7 +381,7 @@
 </div>
 
 <!-- Toast Notification -->
-<div id="toast" class="hidden fixed top-4 right-4 z-50 max-w-sm"></div>
+<div id="toast" class="hidden fixed top-3 left-3 right-3 sm:left-auto sm:top-4 sm:right-4 z-50 sm:max-w-sm"></div>
 
 {% endblock %}
 

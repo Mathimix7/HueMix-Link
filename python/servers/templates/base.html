@@ -10,26 +10,26 @@
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     {% block head %}{% endblock %}
 </head>
-<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen overflow-x-clip">
     <!-- Navigation -->
     <nav class="sticky top-0 z-40 shadow-sm bg-white">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between items-center h-16">
-                <div class="flex items-center space-x-3">
-                    <img src="{{ url_for('static', filename='logo.png') }}" alt="HueMix-Link Logo" class="h-10 w-10">
-                    <div>
-                        <a href="/" class="text-xl font-bold bg-gradient-to-r from-blue-600 to-blue-500 bg-clip-text text-transparent">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-14 sm:h-16 gap-2">
+                <a href="/" class="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <img src="{{ url_for('static', filename='logo.png') }}" alt="HueMix-Link Logo" class="h-8 w-8 sm:h-10 sm:w-10 shrink-0">
+                    <div class="min-w-0">
+                        <span class="block text-lg sm:text-xl font-bold leading-tight truncate bg-gradient-to-r from-blue-600 to-blue-500 bg-clip-text text-transparent">
                             HueMix-Link
-                        </a>
-                        <p class="text-xs text-gray-600">ESP-NOW Button Control</p>
+                        </span>
+                        <p class="hidden sm:block text-xs text-gray-600 truncate">ESP-NOW Button Control</p>
                     </div>
-                </div>
-                <div class="flex items-center space-x-2">
-                    <a href="/admin/plugins" class="px-3 py-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors inline-flex items-center">
-                        <i class="fas fa-puzzle-piece mr-2"></i>Plugins
+                </a>
+                <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                    <a href="/admin/plugins" aria-label="Plugins" title="Plugins" class="px-2.5 py-2 sm:px-3 text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors inline-flex items-center justify-center min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0">
+                        <i class="fas fa-puzzle-piece sm:mr-2"></i><span class="hidden sm:inline">Plugins</span>
                     </a>
-                    <a href="/admin/settings" class="px-3 py-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors inline-flex items-center">
-                        <i class="fas fa-cog mr-2"></i>Settings
+                    <a href="/admin/settings" aria-label="Settings" title="Settings" class="px-2.5 py-2 sm:px-3 text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors inline-flex items-center justify-center min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0">
+                        <i class="fas fa-cog sm:mr-2"></i><span class="hidden sm:inline">Settings</span>
                     </a>
                 </div>
             </div>
@@ -37,7 +37,7 @@
     </nav>
 
     <!-- Main Content -->
-    <main class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+    <main class="max-w-7xl mx-auto py-5 sm:py-8 px-3 sm:px-6 lg:px-8">
         {% block content %}{% endblock %}
     </main>
 

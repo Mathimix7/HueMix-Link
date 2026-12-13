@@ -247,7 +247,7 @@ function renderLightstrips() {
 
     if (lightstrips.length === 0) {
         container.innerHTML = `
-            <div class="col-span-2 text-center text-gray-500 py-12">
+            <div class="col-span-full text-center text-gray-500 py-12">
                 <p class="text-lg">No lightstrips found</p>
                 <p class="text-sm mt-1">Lightstrips will appear here automatically once detected.</p>
             </div>
@@ -263,7 +263,7 @@ function renderLightstrips() {
 
 function createLightstripCard(strip) {
     const card = document.createElement('div');
-    card.className = 'border border-gray-200 rounded-xl p-6 hover:shadow-lg transition-shadow';
+    card.className = 'border border-gray-200 rounded-xl p-4 sm:p-6 hover:shadow-lg transition-shadow';
     
     const target = getStripTarget(strip);
     const group = groups.find(g => g.id === target.id);
@@ -273,23 +273,23 @@ function createLightstripCard(strip) {
     const isConfigured = target.id !== '';
     
     card.innerHTML = `
-        <div class="flex items-start justify-between mb-4">
-            <div class="flex items-center space-x-3">
-                <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-yellow-500/20 to-yellow-500/5 flex items-center justify-center">
-                    <i class="fas fa-lightbulb text-2xl text-yellow-500"></i>
+        <div class="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap mb-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-br from-yellow-500/20 to-yellow-500/5 flex items-center justify-center shrink-0">
+                    <i class="fas fa-lightbulb text-xl sm:text-2xl text-yellow-500"></i>
                 </div>
-                <div>
-                    <h3 class="text-lg font-semibold text-gray-900">${strip.name}</h3>
-                    <p class="text-sm text-gray-500 font-mono">${strip.mac_address}</p>
+                <div class="min-w-0">
+                    <h3 class="text-base sm:text-lg font-semibold text-gray-900 truncate">${strip.name}</h3>
+                    <p class="text-xs sm:text-sm text-gray-500 font-mono break-all">${strip.mac_address}</p>
                 </div>
             </div>
-            ${isConfigured ? `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 items-center"><i class="fas fa-check-circle mr-1"></i> Configured</span>` : `<span class="px-3 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800"><i class="fas fa-circle mr-1"></i>Not Configured</span>`}
+            ${isConfigured ? `<span class="px-2.5 py-0.5 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 items-center shrink-0 whitespace-nowrap"><i class="fas fa-check-circle mr-1"></i> Configured</span>` : `<span class="px-2.5 py-1 inline-flex text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800 items-center shrink-0 whitespace-nowrap"><i class="fas fa-circle mr-1"></i>Not Configured</span>`}
         </div>
 
-        <div class="grid grid-cols-2 gap-3 mb-4 text-sm">
-            <div>
+        <div class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 mb-4 text-sm">
+            <div class="min-w-0">
                 <p class="text-gray-500">Target</p>
-                <p class="text-gray-900">${targetName}${targetTypeLabel ? ` <span class="text-xs text-gray-400">(${targetTypeLabel})</span>` : ''}</p>
+                <p class="text-gray-900 break-words">${targetName}${targetTypeLabel ? ` <span class="text-xs text-gray-400">(${targetTypeLabel})</span>` : ''}</p>
             </div>
             <div>
                 <p class="text-gray-500">Number of LEDs</p>
@@ -310,17 +310,17 @@ function createLightstripCard(strip) {
         </div>
 
         <div class="border-t border-gray-200 pt-4 flex flex-col space-y-2">
-            <div class="flex space-x-2">
-                <button onclick="configureLightstrip('${strip.id}')" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors inline-flex items-center justify-center">
+            <div class="flex flex-col min-[380px]:flex-row gap-2">
+                <button onclick="configureLightstrip('${strip.id}')" class="flex-1 px-4 py-2 bg-blue-600 text-white text-sm sm:text-base rounded-lg hover:bg-blue-700 transition-colors inline-flex items-center justify-center">
                     <i class="fas fa-cog mr-2"></i>Configure
                 </button>
                 ${isConfigured ? `
-                <button onclick="showOverrides('${strip.id}')" class="flex-1 px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors inline-flex items-center justify-center">
+                <button onclick="showOverrides('${strip.id}')" class="flex-1 px-4 py-2 bg-yellow-500 text-white text-sm sm:text-base rounded-lg hover:bg-yellow-600 transition-colors inline-flex items-center justify-center">
                     <i class="fas fa-palette mr-2"></i>Overrides
                 </button>
                 ` : ''}
             </div>
-            <button onclick="deleteLightstrip('${strip.id}', '${strip.name.replace(/'/g, "\\'")}')" class="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors inline-flex items-center justify-center">
+            <button onclick="deleteLightstrip('${strip.id}', '${strip.name.replace(/'/g, "\\'")}')" class="w-full px-4 py-2 bg-red-600 text-white text-sm sm:text-base rounded-lg hover:bg-red-700 transition-colors inline-flex items-center justify-center">
                 <i class="fas fa-trash mr-2"></i>Delete
             </button>
         </div>
@@ -627,7 +627,7 @@ function createSceneOverrideCard(scene, override) {
             const colorStyle = `background-color: rgb(${override.color.r}, ${override.color.g}, ${override.color.b})`;
             overrideDisplay = `<div class="color-preview" style="${colorStyle}"></div>`;
         } else if (override.type === 'multi_color') {
-            overrideDisplay = '<div class="flex space-x-2">';
+            overrideDisplay = '<div class="flex flex-wrap gap-1.5 sm:gap-2">';
             override.colors.forEach(color => {
                 const colorStyle = `background-color: rgb(${color.r}, ${color.g}, ${color.b})`;
                 overrideDisplay += `<div class="color-preview" style="${colorStyle}"></div>`;
@@ -637,30 +637,30 @@ function createSceneOverrideCard(scene, override) {
     }
     
     card.innerHTML = `
-        <div class="flex items-center justify-between mb-3">
-            <div>
-                <h4 class="font-semibold text-gray-900">${scene.name}</h4>
-                <p class="text-xs text-gray-500">${scene.id}</p>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div class="min-w-0">
+                <h4 class="font-semibold text-gray-900 truncate">${scene.name}</h4>
+                <p class="text-xs text-gray-500 break-all">${scene.id}</p>
             </div>
-            <div class="flex items-center space-x-2">
+            <div class="flex items-center flex-wrap gap-2 shrink-0">
                 ${overrideDisplay}
             </div>
         </div>
         
-        <div class="flex space-x-2">
-            <button onclick="setOverrideOff('${scene.id}')" class="flex-1 px-3 py-2 text-sm ${override?.type === 'off' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-700'} rounded hover:bg-red-700 hover:text-white transition-colors">
+        <div class="flex flex-wrap sm:flex-nowrap gap-2">
+            <button onclick="setOverrideOff('${scene.id}')" class="flex-1 px-3 py-2 text-sm whitespace-nowrap ${override?.type === 'off' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-700'} rounded hover:bg-red-700 hover:text-white transition-colors">
                 <i class="fas fa-power-off mr-1"></i>OFF
             </button>
-            <button onclick="setOverrideSingleColor('${scene.id}')" class="flex-1 px-3 py-2 text-sm ${override?.type === 'single_color' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'} rounded hover:bg-blue-700 hover:text-white transition-colors">
+            <button onclick="setOverrideSingleColor('${scene.id}')" class="flex-1 px-3 py-2 text-sm whitespace-nowrap ${override?.type === 'single_color' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'} rounded hover:bg-blue-700 hover:text-white transition-colors">
                 <i class="fas fa-palette mr-1"></i>Color
             </button>
             ${!currentLightstrip.single_color ? `
-            <button onclick="setOverrideMultiColor('${scene.id}')" class="flex-1 px-3 py-2 text-sm ${override?.type === 'multi_color' ? 'bg-yellow-500 text-white' : 'bg-gray-100 text-gray-700'} rounded hover:bg-yellow-600 hover:text-white transition-colors">
+            <button onclick="setOverrideMultiColor('${scene.id}')" class="flex-1 px-3 py-2 text-sm whitespace-nowrap ${override?.type === 'multi_color' ? 'bg-yellow-500 text-white' : 'bg-gray-100 text-gray-700'} rounded hover:bg-yellow-600 hover:text-white transition-colors">
                 <i class="fas fa-brush mr-1"></i>Multi
             </button>
             ` : ''}
             ${override ? `
-            <button onclick="clearOverride('${scene.id}')" class="px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-300 transition-colors">
+            <button onclick="clearOverride('${scene.id}')" class="px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-300 transition-colors shrink-0">
                 <i class="fas fa-undo"></i>
             </button>
             ` : ''}
@@ -945,17 +945,17 @@ function renderMultiColorGrid() {
         const removeFunction = inPreviewMode ? `removePaletteColorWithPreview(${index})` : `removePaletteColor(${index})`;
         
         colorRow.innerHTML = `
-            <div class="flex items-center space-x-3 flex-1">
-                <div class="w-16 h-16 rounded-lg border-2 border-gray-300 shadow-sm cursor-pointer hover:border-yellow-500 transition-all" 
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+                <div class="w-12 h-12 sm:w-16 sm:h-16 shrink-0 rounded-lg border-2 border-gray-300 shadow-sm cursor-pointer hover:border-yellow-500 transition-all" 
                      style="background-color: ${rgbColor}"
                      onclick="${editFunction}">
                 </div>
-                <div class="flex-1">
+                <div class="flex-1 min-w-0">
                     <div class="text-sm font-medium text-gray-700">Color ${index + 1}</div>
-                    <div class="text-xs text-gray-500 font-mono">RGB(${color.r}, ${color.g}, ${color.b})</div>
+                    <div class="text-xs text-gray-500 font-mono truncate">RGB(${color.r}, ${color.g}, ${color.b})</div>
                 </div>
             </div>
-            <button onclick="${removeFunction}" class="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+            <button onclick="${removeFunction}" class="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors shrink-0">
                 <i class="fas fa-trash"></i>
             </button>
         `;

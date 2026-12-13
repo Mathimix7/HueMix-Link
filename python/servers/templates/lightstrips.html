@@ -9,14 +9,14 @@
 {% block content %}
 
 <!-- Toast Notification -->
-<div id="toast-notification" class="hidden fixed top-4 right-4 z-50 max-w-md">
+<div id="toast-notification" class="hidden fixed top-3 left-3 right-3 sm:left-auto sm:top-4 sm:right-4 z-50 sm:max-w-md">
     <div id="toast-container" class="rounded-lg shadow-2xl border-l-4 border-green-500 p-4 flex items-start space-x-3 transform transition-all duration-300 ease-out bg-green-50 translate-x-full opacity-0">
         <div class="flex-shrink-0">
             <i id="toast-icon" class="fas fa-check-circle text-2xl text-green-600"></i>
         </div>
         <div class="flex-1 min-w-0">
             <p id="toast-title" class="text-sm font-semibold text-gray-900"></p>
-            <p id="toast-message" class="text-sm text-gray-700 mt-1"></p>
+            <p id="toast-message" class="text-sm text-gray-700 mt-1 break-words"></p>
         </div>
         <button onclick="hideToast()" class="flex-shrink-0 text-gray-400 hover:text-gray-600 transition-colors">
             <i class="fas fa-times"></i>
@@ -26,51 +26,51 @@
 
 <div class="max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-yellow-500 to-yellow-400 bg-clip-text text-transparent mb-1">
+    <div class="mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div class="min-w-0">
+                <h1 class="text-2xl sm:text-3xl md:text-4xl pb-1 font-bold bg-gradient-to-r from-yellow-500 to-yellow-400 bg-clip-text text-transparent mb-0.5 sm:mb-1">
                     Lightstrip Management
                 </h1>
-                <p class="text-gray-600">Configure your LED lightstrips and scene overrides</p>
+                <p class="text-sm sm:text-base text-gray-600">Configure your LED lightstrips and scene overrides</p>
             </div>
-            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+            <a href="/" class="self-start sm:self-auto shrink-0 px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
                 <i class="fas fa-arrow-left mr-2"></i>Back to Home
             </a>
         </div>
     </div>
 
     <!-- Lightstrips List -->
-    <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
-        <div class="flex items-center justify-between mb-6">
-            <h2 class="text-xl font-semibold text-gray-800">
+    <div class="bg-white rounded-2xl shadow-lg p-4 sm:p-6 mb-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6">
+            <h2 class="text-lg sm:text-xl font-semibold text-gray-800">
                 <i class="fas fa-lightbulb mr-2 text-yellow-400"></i>Available Lightstrips
             </h2>
-            <button onclick="refreshLightstrips()" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
+            <button onclick="refreshLightstrips()" class="px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
                 <i id="refresh-icon" class="fas fa-sync-alt mr-2 transition-transform duration-500"></i>Refresh
             </button>
         </div>
 
         <!-- Lightstrips Grid -->
-        <div id="lightstrips-container" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div id="lightstrips-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             <!-- Lightstrips will be loaded here -->
         </div>
     </div>
 </div>
 
 <!-- Configure Lightstrip Modal -->
-<div id="lightstrip-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+<div id="lightstrip-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-3 sm:p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div class="p-6 border-b border-gray-200">
-            <div class="flex items-center justify-between">
-                <h3 class="text-2xl font-bold text-gray-900" id="modal-title">Configure Lightstrip</h3>
-                <button onclick="hideConfigModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+        <div class="p-4 sm:p-6 border-b border-gray-200">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xl sm:text-2xl font-bold text-gray-900" id="modal-title">Configure Lightstrip</h3>
+                <button onclick="hideConfigModal()" class="text-gray-400 hover:text-gray-600 transition-colors p-1">
                     <i class="fas fa-times text-xl"></i>
                 </button>
             </div>
         </div>
         
-        <div class="p-6 space-y-4">
+        <div class="p-4 sm:p-6 space-y-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2">Name</label>
                 <input type="text" id="lightstrip-name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent" placeholder="e.g., Living Room Strip">
@@ -172,11 +172,11 @@
             </div>
         </div>
         
-        <div class="p-6 border-t border-gray-200 flex justify-end space-x-3">
-            <button onclick="hideConfigModal()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+        <div class="p-4 sm:p-6 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+            <button onclick="hideConfigModal()" class="w-full sm:w-auto px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
                 Cancel
             </button>
-            <button id="save-lightstrip-btn" onclick="saveLightstrip()" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors inline-flex items-center justify-center">
+            <button id="save-lightstrip-btn" onclick="saveLightstrip()" class="w-full sm:w-auto px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors inline-flex items-center justify-center">
                 <span id="save-lightstrip-spinner" class="spinner mr-2" style="display:none;border:3px solid rgba(245,158,11,0.25);border-top:3px solid #F59E0B;width:16px;height:16px"></span>
                 <span id="save-lightstrip-text"><i class="fas fa-save mr-2"></i>Save</span>
             </button>
@@ -185,26 +185,26 @@
 </div>
 
 <!-- Scene Overrides Modal -->
-<div id="overrides-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+<div id="overrides-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-3 sm:p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
-        <div class="p-6 border-b border-gray-200">
-            <div class="flex items-center justify-between">
-                <h3 class="text-2xl font-bold text-gray-900">Scene Overrides</h3>
-                <button onclick="hideOverridesModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+        <div class="p-4 sm:p-6 border-b border-gray-200">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xl sm:text-2xl font-bold text-gray-900">Scene Overrides</h3>
+                <button onclick="hideOverridesModal()" class="text-gray-400 hover:text-gray-600 transition-colors p-1">
                     <i class="fas fa-times text-xl"></i>
                 </button>
             </div>
-            <p class="text-sm text-gray-600 mt-2">Configure custom behaviors for specific scenes</p>
+            <p class="text-xs sm:text-sm text-gray-600 mt-2">Configure custom behaviors for specific scenes</p>
         </div>
         
-        <div class="p-6">
+        <div class="p-4 sm:p-6">
             <div id="scenes-list" class="space-y-4">
                 <!-- Scenes will be loaded here -->
             </div>
         </div>
         
-        <div class="p-6 border-t border-gray-200 flex justify-end">
-            <button onclick="hideOverridesModal()" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
+        <div class="p-4 sm:p-6 border-t border-gray-200 flex justify-end">
+            <button onclick="hideOverridesModal()" class="w-full sm:w-auto px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
                 Done
             </button>
         </div>
@@ -212,23 +212,23 @@
 </div>
 
 <!-- Color Picker Modal -->
-<div id="color-picker-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70] p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full">
-        <div class="p-6 border-b border-gray-200">
-            <div class="flex items-center justify-between">
-                <h3 class="text-xl font-bold text-gray-900" id="color-picker-title">Pick Color</h3>
-                <button onclick="hideColorPicker()" class="text-gray-400 hover:text-gray-600 transition-colors">
+<div id="color-picker-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70] p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+        <div class="p-4 sm:p-6 border-b border-gray-200">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-lg sm:text-xl font-bold text-gray-900" id="color-picker-title">Pick Color</h3>
+                <button onclick="hideColorPicker()" class="text-gray-400 hover:text-gray-600 transition-colors p-1">
                     <i class="fas fa-times text-xl"></i>
                 </button>
             </div>
         </div>
         
-        <div class="p-6">
+        <div class="p-4 sm:p-6">
             <div class="space-y-4">
                 <!-- Large Color Preview -->
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Preview</label>
-                    <div id="color-preview" class="w-full h-32 rounded-lg border-2 border-gray-300 shadow-inner"></div>
+                    <div id="color-preview" class="w-full h-24 sm:h-32 rounded-lg border-2 border-gray-300 shadow-inner"></div>
                 </div>
                 
                 <!-- HTML5 Color Picker -->
@@ -238,7 +238,7 @@
                 </div>
                 
                 <!-- RGB Sliders -->
-                <div class="grid grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 min-[380px]:grid-cols-3 gap-3 sm:gap-4">
                     <div>
                         <label class="block text-xs font-medium text-red-600 mb-2">Red</label>
                         <input type="range" id="color-r" min="0" max="255" value="255" class="w-full accent-red-500">
@@ -258,11 +258,11 @@
             </div>
         </div>
         
-        <div class="p-6 border-t border-gray-200 flex justify-end space-x-3">
-            <button onclick="hideColorPicker()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+        <div class="p-4 sm:p-6 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+            <button onclick="hideColorPicker()" class="w-full sm:w-auto px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
                 Cancel
             </button>
-            <button onclick="confirmColorPick()" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
+            <button onclick="confirmColorPick()" class="w-full sm:w-auto px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
                 Select
             </button>
         </div>
@@ -270,22 +270,22 @@
 </div>
 
 <!-- Multi-Color Picker Modal -->
-<div id="multi-color-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4">
+<div id="multi-color-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-3 sm:p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div class="p-6 border-b border-gray-200">
-            <div class="flex items-center justify-between">
-                <div>
-                    <h3 class="text-xl font-bold text-gray-900">Color Palette</h3>
-                    <p class="text-sm text-gray-600 mt-1">Create a palette of colors for the lightstrip to cycle through</p>
+        <div class="p-4 sm:p-6 border-b border-gray-200">
+            <div class="flex items-start sm:items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h3 class="text-lg sm:text-xl font-bold text-gray-900">Color Palette</h3>
+                    <p class="text-xs sm:text-sm text-gray-600 mt-1">Create a palette of colors for the lightstrip to cycle through</p>
                 </div>
-                <button onclick="hideMultiColorPicker()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                <button onclick="hideMultiColorPicker()" class="text-gray-400 hover:text-gray-600 transition-colors p-1 shrink-0">
                     <i class="fas fa-times text-xl"></i>
                 </button>
             </div>
         </div>
         
-        <div class="p-6">
-            <div class="mb-4 flex items-center justify-between">
+        <div class="p-4 sm:p-6">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <label class="text-sm font-medium text-gray-700">Number of Colors in Palette:</label>
                 <input type="number" id="palette-color-count" min="0" max="10" value="0" class="w-20 px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 cursor-not-allowed" readonly>
             </div>
@@ -294,18 +294,13 @@
             </div>
         </div>
         
-        <div class="p-6 border-t border-gray-200 flex justify-end space-x-3">
-            <button onclick="hideMultiColorPicker()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+        <div class="p-4 sm:p-6 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+            <button onclick="hideMultiColorPicker()" class="w-full sm:w-auto px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
                 Cancel
             </button>
-            <button onclick="confirmMultiColorPick()" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
+            <button onclick="confirmMultiColorPick()" class="w-full sm:w-auto px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors">
                 <i class="fas fa-check mr-2"></i>Save Palette
             </button>
-        </div>
-    </div>
-</div>
-                </button>
-            </div>
         </div>
     </div>
 </div>
@@ -315,7 +310,7 @@
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeDeleteModal()"></div>
         <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
-        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+        <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all w-full sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="sm:flex sm:items-start">
                     <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10">
@@ -334,10 +329,10 @@
                 </div>
             </div>
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button type="button" onclick="confirmDelete()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="confirmDelete()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-sm font-medium text-white hover:bg-red-700 focus:outline-none sm:ml-3 sm:w-auto">
                     Delete
                 </button>
-                <button type="button" onclick="closeDeleteModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
+                <button type="button" onclick="closeDeleteModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto">
                     Cancel
                 </button>
             </div>

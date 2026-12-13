@@ -10,33 +10,33 @@
 
 <div class="max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-4xl pb-1 font-bold bg-gradient-to-r from-purple-700 via-purple-500 to-purple-700 bg-clip-text text-transparent mb-1 flex items-center">
+    <div class="mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div class="min-w-0">
+                <h1 class="text-2xl sm:text-3xl md:text-4xl pb-1 font-bold bg-gradient-to-r from-purple-700 via-purple-500 to-purple-700 bg-clip-text text-transparent mb-0.5 sm:mb-1 flex items-center">
                    Rooms Overview
                 </h1>
-                <p id="page-subtitle" class="text-gray-600">All your smart home rooms at a glance</p>
+                <p id="page-subtitle" class="text-sm sm:text-base text-gray-600">All your smart home rooms at a glance</p>
             </div>
-            <a href="/" class="px-4 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
+            <a href="/" class="self-start sm:self-auto shrink-0 px-3.5 py-2 sm:px-4 text-sm sm:text-base bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors inline-flex items-center">
                 <i class="fas fa-arrow-left mr-2"></i>Back to Home
             </a>
         </div>
     </div>
 
     <!-- Error State -->
-    <div id="error-state" class="hidden bg-red-50 border-2 border-red-200 rounded-2xl shadow-lg p-8 text-center mb-8">
-        <i class="fas fa-exclamation-circle text-5xl text-red-500 mb-4"></i>
-        <h2 class="text-2xl font-bold text-gray-900 mb-2">Unable to Load Rooms</h2>
-        <p id="error-message" class="text-gray-600 mb-4">Please check your bridge connection</p>
-        <a href="/bridge" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+    <div id="error-state" class="hidden bg-red-50 border-2 border-red-200 rounded-2xl shadow-lg p-6 sm:p-8 text-center mb-6 sm:mb-8">
+        <i class="fas fa-exclamation-circle text-4xl sm:text-5xl text-red-500 mb-3 sm:mb-4"></i>
+        <h2 class="text-xl sm:text-2xl font-bold text-gray-900 mb-2">Unable to Load Rooms</h2>
+        <p id="error-message" class="text-sm sm:text-base text-gray-600 mb-4">Please check your bridge connection</p>
+        <a href="/bridge" class="inline-flex items-center px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
             <i class="fas fa-network-wired mr-2"></i>Configure Bridge
         </a>
     </div>
 
     <!-- Tabs (hidden when the bridge has no zones) -->
-    <div id="overview-tabs" class="hidden mb-6">
-        <div role="tablist" class="inline-flex items-center gap-1 bg-gray-100 border-2 border-gray-200 rounded-xl p-1">
+    <div id="overview-tabs" class="hidden mb-4 sm:mb-6">
+        <div role="tablist" class="grid grid-cols-2 sm:inline-flex items-center gap-1 bg-gray-100 border-2 border-gray-200 rounded-xl p-1 w-full sm:w-auto">
             <button type="button" id="tab-rooms" role="tab" aria-selected="true" aria-controls="rooms-container" class="overview-tab active">Rooms</button>
             <button type="button" id="tab-zones" role="tab" aria-selected="false" aria-controls="zones-container" class="overview-tab">Zones</button>
         </div>

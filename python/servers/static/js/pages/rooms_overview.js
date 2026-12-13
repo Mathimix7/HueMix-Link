@@ -11,12 +11,12 @@ let activeTab = 'rooms';
         const margin = 8;
         const offset = 12;
 
-        // Start near cursor, then clamp inside viewport so tooltip never jumps off-screen.
-        let left = clientX + offset;
-        let top = clientY - offset;
-
         const tooltipWidth = __roomTooltip.offsetWidth || 0;
         const tooltipHeight = __roomTooltip.offsetHeight || 0;
+
+        // Center horizontally over pointer/swatch and place above it, then clamp inside viewport.
+        let left = clientX - tooltipWidth / 2;
+        let top = clientY - tooltipHeight - offset;
 
         if (left + tooltipWidth + margin > window.innerWidth) {
             left = window.innerWidth - tooltipWidth - margin;
@@ -25,11 +25,11 @@ let activeTab = 'rooms';
             left = margin;
         }
 
+        if (top < margin) {
+            top = clientY + offset;
+        }
         if (top + tooltipHeight + margin > window.innerHeight) {
             top = window.innerHeight - tooltipHeight - margin;
-        }
-        if (top < margin) {
-            top = margin;
         }
 
         __roomTooltip.style.left = left + 'px';
@@ -50,7 +50,7 @@ let activeTab = 'rooms';
         __roomTooltip.classList.remove('visible');
     }
 
-    // Delegate mouse events to show/hide/update tooltip
+    // Delegate mouse and touch/click events to show/hide/update tooltip
     document.addEventListener('mouseover', (ev) => {
         const sw = ev.target.closest('.room-swatch');
         if (sw) __showRoomTooltip(sw, ev.clientX, ev.clientY);
@@ -63,6 +63,15 @@ let activeTab = 'rooms';
     document.addEventListener('mouseout', (ev) => {
         const sw = ev.target.closest('.room-swatch');
         if (sw) __hideRoomTooltip();
+    });
+    document.addEventListener('click', (ev) => {
+        const sw = ev.target.closest('.room-swatch');
+        if (sw) {
+            const rect = sw.getBoundingClientRect();
+            __showRoomTooltip(sw, rect.left + rect.width / 2, rect.top);
+        } else {
+            __hideRoomTooltip();
+        }
     });
     
     // ---- Tab switching (Rooms | Zones) ----
@@ -88,17 +97,17 @@ let activeTab = 'rooms';
     // ---- Card builder (identical markup for rooms and zones) ----
     function buildGroupCard(group) {
         const card = document.createElement('div');
-        card.className = 'bg-white rounded-xl p-4 shadow-lg border-2 border-gray-100 hover:shadow-xl hover:border-blue-200 transition-all duration-300 flex items-center gap-4';
+        card.className = 'bg-white rounded-xl p-3.5 sm:p-4 shadow-md sm:shadow-lg border-2 border-gray-100 hover:shadow-xl hover:border-blue-200 transition-all duration-300 grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:items-center gap-x-3 gap-y-2.5 sm:gap-4';
 
         // Group name
         const nameDiv = document.createElement('div');
-        nameDiv.className = 'font-semibold text-gray-900 text-lg min-w-[180px] flex-shrink-0';
+        nameDiv.className = 'order-1 min-w-0 truncate font-semibold text-gray-900 text-base sm:text-lg sm:w-[170px] md:w-[190px] sm:flex-shrink-0';
         nameDiv.textContent = group.name;
         card.appendChild(nameDiv);
 
         // Colors container
         const colorsDiv = document.createElement('div');
-        colorsDiv.className = 'flex gap-2 flex-1 flex-wrap';
+        colorsDiv.className = 'order-3 sm:order-2 col-span-2 sm:col-span-1 flex gap-1.5 sm:gap-2 sm:flex-1 flex-wrap items-center';
 
         // Prefer per-light data so we can show lamp name, brightness and color name on hover
         if (group.lights && group.lights.length > 0) {
@@ -122,11 +131,14 @@ let activeTab = 'rooms';
                 colorsDiv.appendChild(dot);
             });
         }
+        if (colorsDiv.children.length === 0) {
+            colorsDiv.classList.add('hidden', 'sm:flex');
+        }
         card.appendChild(colorsDiv);
 
         // Scene + brightness pill
         const sceneDiv = document.createElement('div');
-        sceneDiv.className = 'px-4 py-2 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg text-sm text-gray-600 font-medium min-w-[140px] text-right flex-shrink-0 border border-gray-200';
+        sceneDiv.className = 'order-2 sm:order-3 justify-self-end px-2.5 sm:px-4 py-1 sm:py-2 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg text-xs sm:text-sm text-gray-600 font-medium max-w-[165px] sm:max-w-none sm:min-w-[140px] text-right sm:flex-shrink-0 truncate border border-gray-200';
         const sceneName = group.current_scene || group.current_scene_id || '—';
         const avgBrightness = (typeof group.avg_brightness !== 'undefined' && group.avg_brightness !== null) ? `${group.avg_brightness}%` : '—';
         if (sceneName && sceneName !== '—') {
@@ -135,7 +147,7 @@ let activeTab = 'rooms';
             sceneDiv.textContent = `No scene · ${avgBrightness}`;
         } else {
             sceneDiv.textContent = '—';
-            sceneDiv.className = 'px-4 py-2 bg-gray-50 rounded-lg text-sm text-gray-400 font-medium min-w-[140px] text-right flex-shrink-0 border border-gray-100';
+            sceneDiv.className = 'order-2 sm:order-3 justify-self-end px-2.5 sm:px-4 py-1 sm:py-2 bg-gray-50 rounded-lg text-xs sm:text-sm text-gray-400 font-medium max-w-[165px] sm:max-w-none sm:min-w-[140px] text-right sm:flex-shrink-0 truncate border border-gray-100';
         }
         card.appendChild(sceneDiv);
 

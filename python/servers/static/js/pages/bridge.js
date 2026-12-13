@@ -126,12 +126,12 @@ function showDiscoveryResults(bridges) {
         const bridgeCard = document.createElement('div');
         bridgeCard.className = 'p-4 border border-gray-200 rounded-lg hover:border-blue-500 cursor-pointer transition-colors';
         bridgeCard.innerHTML = `
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="font-medium text-gray-900">${bridge.id}</p>
-                    <p class="text-sm text-gray-500 font-mono">${bridge.internalipaddress}</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="min-w-0">
+                    <p class="font-medium text-gray-900 break-all">${bridge.id}</p>
+                    <p class="text-sm text-gray-500 font-mono break-all">${bridge.internalipaddress}</p>
                 </div>
-                <button class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                <button class="w-full sm:w-auto shrink-0 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
                     Select
                 </button>
             </div>

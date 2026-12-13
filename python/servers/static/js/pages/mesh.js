@@ -492,38 +492,38 @@ function createGatewayCard(gateway, devices) {
     return `
         <div class="bg-white rounded-2xl shadow-lg border border-transparent hover:border-cyan-200 transition-all">
             <div onclick="openDrawer(getNodeById('${gateway.id}'))" title="Click for gateway details"
-                 class="flex items-center justify-between p-6 pb-4 cursor-pointer hover:bg-cyan-50/40 transition-colors rounded-t-2xl">
-                <div class="flex items-center space-x-4 min-w-0">
-                    <div class="w-14 h-14 rounded-xl ${isOnline ? 'bg-cyan-500/20' : 'bg-gray-100'} flex items-center justify-center flex-shrink-0">
-                        <i class="fas fa-server text-3xl ${isOnline ? 'text-cyan-600' : 'text-gray-400'}"></i>
+                 class="flex items-center justify-between gap-2 sm:gap-3 p-4 sm:p-6 pb-3 sm:pb-4 cursor-pointer hover:bg-cyan-50/40 transition-colors rounded-t-2xl">
+                <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+                    <div class="w-11 h-11 sm:w-14 sm:h-14 rounded-xl ${isOnline ? 'bg-cyan-500/20' : 'bg-gray-100'} flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-server text-2xl sm:text-3xl ${isOnline ? 'text-cyan-600' : 'text-gray-400'}"></i>
                     </div>
                     <div class="min-w-0">
-                        <div class="flex items-center space-x-2">
-                            <h3 class="text-xl font-bold text-gray-900 truncate">${esc(gateway.label)}</h3>
-                            ${gateway.is_serial ? '<span class="text-[10px] font-bold uppercase bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Serial</span>' : ''}
+                        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                            <h3 class="text-base sm:text-xl font-bold text-gray-900 truncate">${esc(gateway.label)}</h3>
+                            ${gateway.is_serial ? '<span class="text-[10px] font-bold uppercase bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full shrink-0">Serial</span>' : ''}
                         </div>
-                        <p class="text-sm text-gray-500 font-mono">${esc(gateway.id)}</p>
-                        <p class="text-xs text-gray-400">${esc(serialPort || gateway.ip || 'No IP')}</p>
+                        <p class="text-xs sm:text-sm text-gray-500 font-mono truncate">${esc(gateway.id)}</p>
+                        <p class="text-xs text-gray-400 truncate">${esc(serialPort || gateway.ip || 'No IP')}</p>
                     </div>
                 </div>
-                <div class="flex items-center space-x-3 flex-shrink-0">
+                <div class="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
                     <div class="text-right mr-2 hidden sm:block">
                         <div class="text-xs font-semibold ${isOnline ? 'text-green-600' : 'text-gray-500'}">
                             ${isOnline ? `Uptime ${formatUptime(gateway.uptime)}` : 'Offline'}
                         </div>
                         <div class="text-[11px] text-gray-400 mt-0.5">${Object.entries(counts).map(([t, c]) => `${c} ${TYPE_META[t].label.toLowerCase()}${c > 1 ? 's' : ''}`).join(' · ') || 'No devices'}</div>
                     </div>
-                    <div class="px-3 py-1 text-xs font-semibold rounded-full ${isOnline ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'} inline-flex items-center">
+                    <div class="px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-full ${isOnline ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'} inline-flex items-center whitespace-nowrap">
                         <i class="fas ${isOnline ? 'fa-check-circle' : 'fa-circle'} mr-1"></i>
                         ${isOnline ? 'Online' : 'Offline'}
                     </div>
                     <button onclick="event.stopPropagation(); toggleGatewayDevices('${gateway.id}')"
-                        class="text-gray-400 hover:text-gray-600 px-3 py-3 -my-3 rounded-xl hover:bg-gray-100 transition-colors" title="Collapse / expand devices">
+                        class="text-gray-400 hover:text-gray-600 px-2.5 sm:px-3 py-2.5 sm:py-3 -my-2.5 sm:-my-3 rounded-xl hover:bg-gray-100 transition-colors" title="Collapse / expand devices">
                         <i id="gateway-${gateway.id}-icon" class="fas fa-chevron-down transition-transform"></i>
                     </button>
                 </div>
             </div>
-            <div id="gateway-${gateway.id}-devices" class="grid grid-cols-1 lg:grid-cols-2 gap-6 px-6 pb-6 pt-2">
+            <div id="gateway-${gateway.id}-devices" class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 px-4 sm:px-6 pb-4 sm:pb-6 pt-2">
                 ${sections || '<p class="text-sm text-gray-400 text-center py-4 border border-dashed border-gray-200 rounded-lg">No devices connected</p>'}
             </div>
         </div>
@@ -533,18 +533,18 @@ function createGatewayCard(gateway, devices) {
 function createMiscCard(title, icon, iconColor, iconBg, devices) {
     return `
         <div class="bg-white rounded-2xl shadow-lg border border-transparent hover:border-gray-200 transition-all">
-            <div class="flex items-center justify-between p-6 pb-4">
-                <div class="flex items-center space-x-4">
-                    <div class="w-14 h-14 rounded-xl ${iconBg} flex items-center justify-center">
-                        <i class="fas ${icon} text-3xl ${iconColor}"></i>
+            <div class="flex items-center justify-between p-4 sm:p-6 pb-3 sm:pb-4">
+                <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+                    <div class="w-11 h-11 sm:w-14 sm:h-14 rounded-xl ${iconBg} flex items-center justify-center shrink-0">
+                        <i class="fas ${icon} text-2xl sm:text-3xl ${iconColor}"></i>
                     </div>
-                    <div>
-                        <h3 class="text-xl font-bold text-gray-900">${title}</h3>
+                    <div class="min-w-0">
+                        <h3 class="text-base sm:text-xl font-bold text-gray-900 truncate">${title}</h3>
                         <p class="text-xs text-gray-400">${devices.length} device${devices.length === 1 ? '' : 's'} · no gateway route yet</p>
                     </div>
                 </div>
             </div>
-            <div class="px-6 pb-6">
+            <div class="px-4 sm:px-6 pb-4 sm:pb-6">
                 <div class="space-y-2">
                     ${devices.map(d => createDeviceRow(d)).join('')}
                 </div>
@@ -584,9 +584,9 @@ function createDeviceRow(device) {
 
     return `
         <div class="border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all hover:border-gray-300 cursor-pointer" onclick="openDrawer(getNodeById('${device.id}'))">
-            <div class="flex items-center justify-between mb-2 gap-3">
-                <div class="flex items-center space-x-2 min-w-0">
-                    <i class="fas ${meta.icon}" style="color:${meta.color}"></i>
+            <div class="flex items-start sm:items-center justify-between mb-2 gap-2 sm:gap-3">
+                <div class="flex items-center flex-wrap sm:flex-nowrap gap-1.5 sm:gap-2 min-w-0">
+                    <i class="fas ${meta.icon} shrink-0" style="color:${meta.color}"></i>
                     <span class="text-sm font-medium text-gray-900 truncate">${esc(device.label)}</span>
                     ${doorState}
                     ${device.type === 'light' ? `
@@ -596,7 +596,7 @@ function createDeviceRow(device) {
                 </div>
                 <div class="flex items-center space-x-3 flex-shrink-0">${batteryBadge}</div>
             </div>
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
                 <div class="min-w-0">
                     <p class="text-xs text-gray-500 font-mono truncate">${esc(device.id)}</p>
                     <p class="text-[11px] text-gray-400 truncate">
@@ -702,9 +702,9 @@ function closeDrawer() {
 function detailRow(label, value, icon) {
     if (value === null || value === undefined || value === '') return '';
     return `
-        <div class="flex items-start justify-between gap-4">
-            <span class="text-sm text-gray-500 flex items-center"><i class="fas ${icon || 'fa-circle-info'} mr-2 w-4 text-gray-400"></i>${label}</span>
-            <span class="text-sm font-medium text-gray-900 text-right">${esc(String(value))}</span>
+        <div class="flex items-start justify-between gap-3 sm:gap-4">
+            <span class="text-sm text-gray-500 flex items-center shrink-0"><i class="fas ${icon || 'fa-circle-info'} mr-2 w-4 text-gray-400"></i>${label}</span>
+            <span class="text-sm font-medium text-gray-900 text-right min-w-0 break-words">${esc(String(value))}</span>
         </div>`;
 }
 

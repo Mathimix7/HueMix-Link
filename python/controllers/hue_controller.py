@@ -154,6 +154,9 @@ class Hue:
     
     def get_bridge(self) -> dict:
         return self._get_resource("bridge")
+
+    def get_geolocations(self) -> List[dict]:
+        return self._get_resource("geolocation")
     
     def get_devices_power(self) -> List[dict]:
         return self._get_resource("device_power")

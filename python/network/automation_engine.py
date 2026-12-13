@@ -33,6 +33,7 @@ from controllers.color_controller import color_controller
 from services.hue_state_manager import hue_state_manager
 from services.data_manager import data_manager
 from services.event_inspector import event_inspector
+from services.time_slot_utils import find_active_time_slot
 from .device_manager import device_manager
 from .network_server import NetworkServer
 from datetime import datetime
@@ -1999,7 +2000,7 @@ class AutomationEngine:
 
     
     def _get_current_time_slot(self, time_slots: List[Dict]) -> Optional[Dict]:
-        """Find the time slot that matches the current time.
+        """Find the time slot that matches the current time (supports fixed and sunset slots).
         
         Args:
             time_slots: List of time slot configurations
@@ -2009,40 +2010,21 @@ class AutomationEngine:
         """
         if not time_slots:
             return None
-                
-        # Get current time
+
         now = datetime.now()
-        current_time = now.strftime("%H:%M")
-        
-        # Sort slots by start time
-        sorted_slots = sorted(time_slots, key=lambda x: x.get('start_time', '00:00'))
-        
-        # Find matching slot
-        for i, slot in enumerate(sorted_slots):
-            start_time = slot.get('start_time', '00:00')
-            
-            # This slot is active if current time >= start_time
-            # and current time < next slot's start time (or 24:00 if last slot)
-            if current_time >= start_time:
-                # Check if there's a next slot
-                if i + 1 < len(sorted_slots):
-                    next_start = sorted_slots[i + 1].get('start_time', '00:00')
-                    if current_time < next_start:
-                        return slot
-                else:
-                    # Last slot - active until midnight or until first slot
-                    return slot
-        
-        # Handle wrap-around case: current time is before first slot
-        # Check if last slot wraps around
-        if sorted_slots:
-            last_slot = sorted_slots[-1]
-            first_slot = sorted_slots[0]
-            if current_time < first_slot.get('start_time', '00:00'):
-                # We're before the first slot, so last slot is active (wraps around midnight)
-                return last_slot
-        
-        return None
+        now_minutes = now.hour * 60 + now.minute
+
+        has_sunset_slot = any(
+            isinstance(slot, dict) and (slot.get('start_type') or 'fixed').strip().lower() == 'sunset'
+            for slot in time_slots
+        )
+        sunset_minutes = (
+            hue_state_manager.get_sunset_minutes(hue_controller=self.hue)
+            if has_sunset_slot
+            else None
+        )
+
+        return find_active_time_slot(time_slots, now_minutes, sunset_minutes=sunset_minutes)
     
     def _execute_motion_dim_warning(self, sensor_mac: str, target_id: str, target_type: str, after_action: str, time_slot: Dict,
                                     warning_lead_seconds: int):

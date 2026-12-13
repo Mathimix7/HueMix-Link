@@ -381,6 +381,9 @@ class HueSSEListener:
 
             elif item_type == 'device':
                 self._handle_device_update(item_id, item)
+
+            elif item_type == 'geolocation':
+                self._handle_geolocation_update(item)
             
             else:
                 # Ignore other types (button, etc.)
@@ -1213,6 +1216,18 @@ class HueSSEListener:
         
         except Exception as e:
             logger.error(f"Error processing scene update {scene_id}: {e}", exc_info=True)
+
+    def _handle_geolocation_update(self, item: dict):
+        """Handle Hue geolocation / sunset SSE updates."""
+        try:
+            hue_state_manager.update_geolocation(item, partial=True)
+            geo = hue_state_manager.get_geolocation_state()
+            logger.info(
+                f"Hue SSE geolocation update: configured={geo.get('is_configured')}, "
+                f"sunset={geo.get('sunset_time')}, day_type={geo.get('day_type')}"
+            )
+        except Exception as e:
+            logger.error(f"Error processing geolocation update: {e}", exc_info=True)
 
 
 # Global singleton instance

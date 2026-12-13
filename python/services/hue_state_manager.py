@@ -23,6 +23,8 @@ class HueStateManager:
         self._rooms: Dict[str, Dict] = {}
         self._zones: Dict[str, Dict] = {}
         self._scenes: Dict[str, Dict] = {}
+        self._geolocation: Dict = self._empty_geolocation_state()
+        self._geolocation_fetched_at: Optional[datetime] = None
         
         # Mapping for grouped_light_id to room_id (for SSE events)
         self._grouped_light_to_room: Dict[str, str] = {}  # grouped_light_id -> room_id
@@ -806,6 +808,140 @@ class HueStateManager:
         """Get all registered scenes."""
         with self._lock:
             return {sid: data.copy() for sid, data in self._scenes.items()}
+
+    # Geolocation / Sunset Management
+
+    @staticmethod
+    def _empty_geolocation_state() -> Dict:
+        return {
+            'id': None,
+            'is_configured': False,
+            'sunset_time': None,
+            'sunset_time_raw': None,
+            'sunset_minutes': None,
+            'day_type': None,
+            'available': False,
+            'last_updated': None,
+        }
+
+    @staticmethod
+    def _parse_sunset_hhmm(raw_time: Optional[str]) -> Tuple[Optional[str], Optional[int]]:
+        """Parse Hue's 'HH:MM:SS' (or 'HH:MM') local sunset time into ('HH:MM', minutes)."""
+        if not isinstance(raw_time, str):
+            return None, None
+        parts = raw_time.strip().split(':')
+        if len(parts) < 2:
+            return None, None
+        try:
+            hour = int(parts[0])
+            minute = int(parts[1])
+        except ValueError:
+            return None, None
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            return None, None
+        return f"{hour:02d}:{minute:02d}", hour * 60 + minute
+
+    def update_geolocation(self, geo_data: Optional[Dict], partial: bool = False):
+        """Update cached Hue Bridge geolocation / sunset state.
+
+        Args:
+            geo_data: Raw CLIP v2 geolocation resource dict (or None)
+            partial: True for incremental SSE update payloads that may omit unchanged keys
+        """
+        now = datetime.now()
+        with self._lock:
+            if not isinstance(geo_data, dict):
+                if not partial:
+                    self._geolocation = self._empty_geolocation_state()
+                    self._geolocation['last_updated'] = now.isoformat()
+                    self._geolocation_fetched_at = now
+                return
+
+            state = dict(self._geolocation) if partial else self._empty_geolocation_state()
+
+            if 'id' in geo_data and geo_data.get('id'):
+                state['id'] = geo_data.get('id')
+
+            if 'is_configured' in geo_data:
+                state['is_configured'] = bool(geo_data.get('is_configured'))
+
+            if not state['is_configured']:
+                state['sunset_time'] = None
+                state['sunset_time_raw'] = None
+                state['sunset_minutes'] = None
+                state['day_type'] = None
+            elif 'sun_today' in geo_data:
+                sun_today = geo_data.get('sun_today')
+                if isinstance(sun_today, dict):
+                    if 'day_type' in sun_today or not partial:
+                        state['day_type'] = sun_today.get('day_type')
+                    if 'sunset_time' in sun_today or not partial:
+                        raw = sun_today.get('sunset_time')
+                        hhmm, minutes = self._parse_sunset_hhmm(raw)
+                        state['sunset_time_raw'] = raw if isinstance(raw, str) else None
+                        state['sunset_time'] = hhmm
+                        state['sunset_minutes'] = minutes
+                elif not partial:
+                    state['sunset_time'] = None
+                    state['sunset_time_raw'] = None
+                    state['sunset_minutes'] = None
+                    state['day_type'] = None
+
+            day_type = state.get('day_type')
+            state['available'] = bool(
+                state['is_configured']
+                and state['sunset_minutes'] is not None
+                and day_type in (None, 'normal_day')
+            )
+            state['last_updated'] = now.isoformat()
+
+            self._geolocation = state
+            self._geolocation_fetched_at = now
+
+    def get_geolocation_state(self) -> Dict:
+        """Return a copy of the cached geolocation / sunset state."""
+        with self._lock:
+            return dict(self._geolocation)
+
+    def get_sunset_minutes(self, hue_controller=None) -> Optional[int]:
+        """Return today's sunset time in minutes since midnight, refreshing if stale."""
+        state = self.get_sunset_info(hue_controller=hue_controller, max_age_seconds=300)
+        if state.get('available'):
+            return state.get('sunset_minutes')
+        return None
+
+    def get_sunset_info(self, hue_controller=None, force_refresh: bool = False,
+                        max_age_seconds: int = 15) -> Dict:
+        """Return geolocation/sunset state, optionally refreshing from Hue Bridge if stale."""
+        now = datetime.now()
+        needs_refresh = force_refresh
+        with self._lock:
+            fetched_at = self._geolocation_fetched_at
+            if fetched_at is None:
+                needs_refresh = True
+            elif fetched_at.date() != now.date():
+                needs_refresh = True
+            elif max_age_seconds is not None and (now - fetched_at).total_seconds() >= max_age_seconds:
+                needs_refresh = True
+
+        if needs_refresh and hue_controller is not None:
+            self.refresh_geolocation(hue_controller)
+
+        return self.get_geolocation_state()
+
+    def refresh_geolocation(self, hue_controller) -> Dict:
+        """Fetch latest geolocation resource from Hue Bridge and update cache."""
+        if hue_controller is None:
+            return self.get_geolocation_state()
+        try:
+            geolocations = hue_controller.get_geolocations() or []
+            geo_entry = geolocations[0] if isinstance(geolocations, list) and geolocations else (
+                geolocations if isinstance(geolocations, dict) else None
+            )
+            self.update_geolocation(geo_entry, partial=False)
+        except Exception as e:
+            logger.warning(f"Failed to fetch geolocation from Hue Bridge: {e}")
+        return self.get_geolocation_state()
     
     # Subscription Management
     
@@ -924,6 +1060,8 @@ class HueStateManager:
                     self._grouped_light_to_room.clear()
                     self._grouped_light_to_zone.clear()
                     self._light_to_zones.clear()
+                    self._geolocation = self._empty_geolocation_state()
+                    self._geolocation_fetched_at = None
 
                 self._apply_bridge_snapshot(snapshot)
 
@@ -968,6 +1106,12 @@ class HueStateManager:
     @staticmethod
     def _fetch_bridge_snapshot(hue_controller) -> Dict:
         """Fetch every resource needed to reconcile local state with the bridge."""
+        geolocations = None
+        try:
+            geolocations = hue_controller.get_geolocations() or []
+        except Exception as e:
+            logger.debug(f"Could not fetch geolocation during bridge snapshot: {e}")
+
         return {
             'rooms': hue_controller.get_rooms() or [],
             'zones': hue_controller.get_zones() or [],
@@ -975,6 +1119,7 @@ class HueStateManager:
             'devices': hue_controller.get_devices() or [],
             'grouped_lights': hue_controller.get_grouped_lights() or [],
             'scenes': hue_controller.get_scenes() or [],
+            'geolocations': geolocations,
         }
 
     @staticmethod
@@ -1046,6 +1191,13 @@ class HueStateManager:
         devices = snapshot.get('devices') or []
         grouped_lights = snapshot.get('grouped_lights') or []
         scenes = snapshot.get('scenes') or []
+        geolocations = snapshot.get('geolocations')
+
+        if geolocations is not None:
+            geo_entry = geolocations[0] if isinstance(geolocations, list) and geolocations else (
+                geolocations if isinstance(geolocations, dict) else None
+            )
+            self.update_geolocation(geo_entry, partial=False)
 
         mismatches: List[str] = []
 

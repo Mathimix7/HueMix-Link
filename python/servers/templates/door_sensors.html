@@ -203,10 +203,41 @@
 
                 <div class="space-y-4">
                     <div class="bg-red-50 border border-red-200 rounded-lg p-3">
-                        <label class="block text-sm font-medium text-red-800 mb-1">
+                        <label class="block text-sm font-medium text-red-800 mb-2">
                             <i class="fas fa-clock mr-1"></i>Start Time
                         </label>
-                        <input type="time" id="slot-start-time" class="w-full border border-red-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-red-500 focus:border-red-500">
+                        <input type="hidden" id="slot-start-type" value="fixed">
+                        <div class="grid grid-cols-2 gap-2 mb-3">
+                            <button type="button" id="slot-start-type-fixed" onclick="setSlotStartType('fixed')" class="px-3 py-2 text-sm font-medium rounded-md border transition-colors flex items-center justify-center">
+                                <i class="fas fa-clock mr-1.5"></i>Fixed Time
+                            </button>
+                            <button type="button" id="slot-start-type-sunset" onclick="setSlotStartType('sunset')" class="px-3 py-2 text-sm font-medium rounded-md border transition-colors flex items-center justify-center">
+                                <i class="fas fa-sun mr-1.5"></i>Sunset
+                            </button>
+                        </div>
+
+                        <div id="slot-fixed-time-container">
+                            <input type="time" id="slot-start-time" class="w-full border border-red-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-red-500 focus:border-red-500">
+                        </div>
+
+                        <div id="slot-sunset-time-container" class="hidden space-y-2">
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <select id="slot-sunset-direction" onchange="updateSunsetOffsetUI()" class="flex-1 border border-red-300 rounded-md shadow-sm py-2 px-3 bg-white focus:outline-none focus:ring-red-500 focus:border-red-500">
+                                    <option value="at">At sunset</option>
+                                    <option value="before">Before sunset (-)</option>
+                                    <option value="after">After sunset (+)</option>
+                                </select>
+                                <div id="slot-sunset-offset-wrapper" class="hidden flex items-center space-x-2">
+                                    <input type="number" id="slot-sunset-offset-minutes" min="1" max="180" step="1" value="30" oninput="updateSunsetPreview()" class="w-24 border border-red-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-red-500 focus:border-red-500">
+                                    <span class="text-sm text-red-800 whitespace-nowrap">min</span>
+                                </div>
+                            </div>
+                            <p id="slot-sunset-preview" class="text-xs text-red-800 font-medium"></p>
+                        </div>
+
+                        <p id="slot-sunset-unavailable-hint" class="hidden text-xs text-amber-700 mt-2">
+                            <i class="fas fa-info-circle mr-1"></i><span id="slot-sunset-unavailable-reason">Sunset option requires Home Location to be configured in the Philips Hue app.</span>
+                        </p>
                         <p class="text-xs text-red-700 mt-1">This slot stays active until the next slot begins.</p>
                     </div>
 

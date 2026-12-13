@@ -1,8 +1,10 @@
 """Motion Sensors routes blueprint."""
 from flask import Blueprint, render_template, request, jsonify
 from services import data_manager, config_notifier
+from services.hue_service import hue_service
+from services.hue_state_manager import hue_state_manager
+from services.time_slot_utils import normalize_slot_start, sort_time_slots
 from constants import FILE_MOTION_SENSORS
-from datetime import datetime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -10,16 +12,7 @@ logger = logging.getLogger(__name__)
 MOTION_ALLOWED_ACTIONS = {'nothing', 'scene', 'off'}
 
 
-def _is_valid_hhmm(time_str):
-    """Validate 24-hour HH:MM time format."""
-    try:
-        datetime.strptime(time_str, '%H:%M')
-        return True
-    except (TypeError, ValueError):
-        return False
-
-
-def _normalize_motion_time_slots(raw_slots):
+def _normalize_motion_time_slots(raw_slots, allow_sunset=False, sunset_minutes=None):
     """Validate and normalize motion sensor time slots."""
     if not isinstance(raw_slots, list):
         raise ValueError('time_slots must be an array')
@@ -29,9 +22,7 @@ def _normalize_motion_time_slots(raw_slots):
         if not isinstance(slot, dict):
             raise ValueError(f'time_slots[{index}] must be an object')
 
-        start_time = (slot.get('start_time') or '').strip()
-        if not _is_valid_hhmm(start_time):
-            raise ValueError(f'time_slots[{index}] start_time must be HH:MM')
+        start_fields = normalize_slot_start(slot, index, allow_sunset=allow_sunset)
 
         motion_action = (slot.get('motion_action') or 'nothing').strip()
         if motion_action not in MOTION_ALLOWED_ACTIONS:
@@ -62,7 +53,7 @@ def _normalize_motion_time_slots(raw_slots):
             raise ValueError(f'time_slots[{index}] after_duration_seconds must be between 0 and 3600')
 
         normalized.append({
-            'start_time': start_time,
+            **start_fields,
             'motion_action': motion_action,
             'scene_id': scene_id,
             'scene_name': scene_name,
@@ -73,8 +64,7 @@ def _normalize_motion_time_slots(raw_slots):
             'do_not_disturb': bool(slot.get('do_not_disturb', False)),
         })
 
-    normalized.sort(key=lambda x: x.get('start_time', '00:00'))
-    return normalized
+    return sort_time_slots(normalized, sunset_minutes=sunset_minutes)
 
 
 def _normalize_light_sensitivity(raw_value):
@@ -215,7 +205,24 @@ def configure_motion_sensor():
 
     try:
         config['light_sensitivity'] = _normalize_light_sensitivity(config.get('light_sensitivity', 5))
-        config['time_slots'] = _normalize_motion_time_slots(config.get('time_slots', []))
+        raw_slots = config.get('time_slots', [])
+        has_sunset = isinstance(raw_slots, list) and any(
+            isinstance(slot, dict) and (slot.get('start_type') or 'fixed').strip().lower() == 'sunset'
+            for slot in raw_slots
+        )
+        sun_state = (
+            hue_state_manager.get_sunset_info(
+                hue_controller=hue_service.get_controller(),
+                max_age_seconds=15,
+            )
+            if has_sunset
+            else hue_state_manager.get_geolocation_state()
+        )
+        config['time_slots'] = _normalize_motion_time_slots(
+            raw_slots,
+            allow_sunset=bool(sun_state.get('is_configured')),
+            sunset_minutes=sun_state.get('sunset_minutes') if sun_state.get('available') else None,
+        )
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
     

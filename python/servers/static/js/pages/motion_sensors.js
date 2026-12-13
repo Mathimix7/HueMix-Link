@@ -5,6 +5,193 @@ let deleteDeviceId = null;
 let deleteDeviceName = null;
 let deleteTimeSlotIndex = -1;
 let lastMotionStates = {};
+let sunStatus = { configured: false, available: false, sunset_time: null, day_type: null, reason: null };
+
+async function loadSunStatus(forceRefresh = false) {
+    try {
+        const url = forceRefresh ? '/api/sun/status?refresh=1' : '/api/sun/status';
+        const response = await fetch(url);
+        const data = await response.json();
+        if (data && data.success) {
+            sunStatus = {
+                configured: Boolean(data.configured),
+                available: Boolean(data.available),
+                sunset_time: data.sunset_time || null,
+                day_type: data.day_type || null,
+                reason: data.reason || null,
+            };
+        }
+    } catch (err) {
+        console.error('Failed to load sunset status:', err);
+    }
+    updateSunsetOptionAvailability();
+    if (document.getElementById('config-modal') && !document.getElementById('config-modal').classList.contains('hidden')) {
+        renderTimeSlots();
+    }
+    return sunStatus;
+}
+
+function hhmmToMinutes(timeStr) {
+    if (typeof timeStr !== 'string' || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+    const [hours, minutes] = timeStr.split(':').map(Number);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+    return hours * 60 + minutes;
+}
+
+function minutesToHhmm(totalMinutes) {
+    const wrapped = ((totalMinutes % 1440) + 1440) % 1440;
+    const h = Math.floor(wrapped / 60);
+    const m = wrapped % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function isSunsetSlot(slot) {
+    return slot && String(slot.start_type || 'fixed').toLowerCase() === 'sunset';
+}
+
+function resolveSlotStartMinutes(slot) {
+    if (isSunsetSlot(slot)) {
+        const sunsetMin = hhmmToMinutes(sunStatus.sunset_time);
+        if (sunsetMin === null || !sunStatus.available) return null;
+        const offset = parseInt(slot.start_offset_minutes, 10) || 0;
+        return ((sunsetMin + offset) % 1440 + 1440) % 1440;
+    }
+    return hhmmToMinutes(slot.start_time || '00:00');
+}
+
+function formatSunsetLabel(offsetMinutes, includeResolved = true) {
+    const offset = parseInt(offsetMinutes, 10) || 0;
+    let label = 'Sunset';
+    if (offset < 0) {
+        label = `Sunset - ${Math.abs(offset)}m`;
+    } else if (offset > 0) {
+        label = `Sunset + ${offset}m`;
+    }
+    if (includeResolved && sunStatus.available && sunStatus.sunset_time) {
+        const sunsetMin = hhmmToMinutes(sunStatus.sunset_time);
+        if (sunsetMin !== null) {
+            label += ` (${minutesToHhmm(sunsetMin + offset)})`;
+        }
+    }
+    return label;
+}
+
+function sortTimeSlotsArray(slots) {
+    return [...slots].sort((a, b) => {
+        const minA = resolveSlotStartMinutes(a);
+        const minB = resolveSlotStartMinutes(b);
+        if (minA !== null && minB !== null) return minA - minB;
+        if (minA !== null) return -1;
+        if (minB !== null) return 1;
+        return (parseInt(a.start_offset_minutes, 10) || 0) - (parseInt(b.start_offset_minutes, 10) || 0);
+    });
+}
+
+function updateSunsetOptionAvailability() {
+    const sunsetBtn = document.getElementById('slot-start-type-sunset');
+    const hintEl = document.getElementById('slot-sunset-unavailable-hint');
+    const reasonEl = document.getElementById('slot-sunset-unavailable-reason');
+    if (!sunsetBtn) return;
+
+    const currentType = document.getElementById('slot-start-type')?.value || 'fixed';
+    if (!sunStatus.configured) {
+        sunsetBtn.disabled = true;
+        sunsetBtn.title = sunStatus.reason || 'Configure Home Location in the Philips Hue app to enable sunset times';
+        if (hintEl) hintEl.classList.remove('hidden');
+        if (reasonEl) {
+            reasonEl.textContent = sunStatus.reason || 'Sunset option requires Home Location to be configured in the Philips Hue app.';
+        }
+    } else {
+        sunsetBtn.disabled = false;
+        sunsetBtn.title = sunStatus.sunset_time ? `Today's sunset: ${sunStatus.sunset_time}` : 'Use Hue Bridge sunset time';
+        if (hintEl) hintEl.classList.add('hidden');
+    }
+    styleStartTypeButtons(currentType);
+    updateSunsetPreview();
+}
+
+function styleStartTypeButtons(activeType) {
+    const fixedBtn = document.getElementById('slot-start-type-fixed');
+    const sunsetBtn = document.getElementById('slot-start-type-sunset');
+    if (!fixedBtn || !sunsetBtn) return;
+
+    const activeCls = 'px-3 py-2 text-sm font-medium rounded-md border transition-colors flex items-center justify-center bg-teal-600 text-white border-teal-600 shadow-sm';
+    const inactiveCls = 'px-3 py-2 text-sm font-medium rounded-md border transition-colors flex items-center justify-center bg-white text-teal-800 border-teal-300 hover:bg-teal-100';
+    const disabledCls = 'px-3 py-2 text-sm font-medium rounded-md border transition-colors flex items-center justify-center bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60';
+
+    fixedBtn.className = activeType === 'fixed' ? activeCls : inactiveCls;
+    if (sunsetBtn.disabled && activeType !== 'sunset') {
+        sunsetBtn.className = disabledCls;
+    } else {
+        sunsetBtn.className = activeType === 'sunset' ? activeCls : inactiveCls;
+    }
+}
+
+function setSlotStartType(type) {
+    if (type === 'sunset' && !sunStatus.configured) {
+        showToast('Sunset Unavailable', sunStatus.reason || 'Configure Home Location in the Philips Hue app first', 'warning');
+        return;
+    }
+    const normalizedType = type === 'sunset' ? 'sunset' : 'fixed';
+    const typeInput = document.getElementById('slot-start-type');
+    if (typeInput) typeInput.value = normalizedType;
+
+    const fixedContainer = document.getElementById('slot-fixed-time-container');
+    const sunsetContainer = document.getElementById('slot-sunset-time-container');
+    if (fixedContainer) fixedContainer.classList.toggle('hidden', normalizedType !== 'fixed');
+    if (sunsetContainer) sunsetContainer.classList.toggle('hidden', normalizedType !== 'sunset');
+
+    styleStartTypeButtons(normalizedType);
+    updateSunsetOffsetUI();
+}
+
+function updateSunsetOffsetUI() {
+    const direction = document.getElementById('slot-sunset-direction')?.value || 'at';
+    const offsetWrapper = document.getElementById('slot-sunset-offset-wrapper');
+    if (offsetWrapper) {
+        offsetWrapper.classList.toggle('hidden', direction === 'at');
+    }
+    updateSunsetPreview();
+}
+
+function getSelectedSunsetOffsetMinutes() {
+    const direction = document.getElementById('slot-sunset-direction')?.value || 'at';
+    if (direction === 'at') return 0;
+    const raw = parseInt(document.getElementById('slot-sunset-offset-minutes')?.value, 10);
+    if (!Number.isFinite(raw) || raw < 1 || raw > 180) return null;
+    return direction === 'before' ? -raw : raw;
+}
+
+function updateSunsetPreview() {
+    const previewEl = document.getElementById('slot-sunset-preview');
+    if (!previewEl) return;
+
+    if (!sunStatus.configured) {
+        previewEl.textContent = 'Home Location is not configured on your Hue Bridge. Switch to Fixed Time or enable Home Location in the Hue app.';
+        previewEl.className = 'text-xs text-amber-700 font-medium';
+        return;
+    }
+
+    if (!sunStatus.available || !sunStatus.sunset_time) {
+        previewEl.textContent = sunStatus.reason || "Today's sunset time is currently unavailable.";
+        previewEl.className = 'text-xs text-amber-700 font-medium';
+        return;
+    }
+
+    const offset = getSelectedSunsetOffsetMinutes();
+    if (offset === null) {
+        previewEl.textContent = `Today's sunset: ${sunStatus.sunset_time} (enter an offset between 1 and 180 minutes)`;
+        previewEl.className = 'text-xs text-amber-700 font-medium';
+        return;
+    }
+
+    const sunsetMin = hhmmToMinutes(sunStatus.sunset_time);
+    const resolved = minutesToHhmm(sunsetMin + offset);
+    previewEl.textContent = offset === 0
+        ? `Today's sunset: ${sunStatus.sunset_time}`
+        : `Today's sunset: ${sunStatus.sunset_time} → starts at ${resolved}`;
+    previewEl.className = 'text-xs text-teal-800 font-medium';
+}
 
 // Poll for motion sensor state changes
 function pollMotionStates() {
@@ -440,7 +627,12 @@ function openConfigModal(deviceId) {
         });
 
     // Load time slots
-    currentTimeSlots = config.time_slots || [];
+    currentTimeSlots = (config.time_slots || []).map(slot => ({
+        ...slot,
+        start_type: slot.start_type || 'fixed',
+        start_offset_minutes: parseInt(slot.start_offset_minutes, 10) || 0,
+    }));
+    loadSunStatus(false);
     renderTimeSlots();
 
     // Load settings
@@ -547,8 +739,8 @@ function renderTimeSlots() {
         return;
     }
     
-    // Sort time slots by start time
-    currentTimeSlots.sort((a, b) => (a.start_time || '00:00').localeCompare(b.start_time || '00:00'));
+    // Sort time slots by resolved start time
+    currentTimeSlots = sortTimeSlotsArray(currentTimeSlots);
     
     container.innerHTML = '';
     currentTimeSlots.forEach((slot, index) => {
@@ -556,29 +748,45 @@ function renderTimeSlots() {
         slotDiv.className = 'border border-gray-200 rounded-lg p-3 hover:bg-gray-50 cursor-pointer transition-colors';
         slotDiv.onclick = () => editTimeSlot(index);
         
-        // Calculate end time as 1 minute before next slot's start time (with wrapping)
+        const sunsetSlot = isSunsetSlot(slot);
+        const startLabel = sunsetSlot ? formatSunsetLabel(slot.start_offset_minutes, true) : (slot.start_time || '00:00');
+        const iconHtml = sunsetSlot
+            ? '<i class="fas fa-sun text-amber-500"></i>'
+            : '<i class="fas fa-clock text-teal-600"></i>';
+
+        // Calculate end time as 1 minute before next slot's resolved start time (with wrapping)
         let endTime;
         if (currentTimeSlots.length === 1) {
-            // If only one slot, it runs all day
             endTime = 'All Day';
         } else {
             const nextIndex = (index + 1) % currentTimeSlots.length;
-            const nextStartTime = currentTimeSlots[nextIndex].start_time;
-            endTime = subtractOneMinute(nextStartTime);
+            const nextSlot = currentTimeSlots[nextIndex];
+            const nextMin = resolveSlotStartMinutes(nextSlot);
+            if (nextMin !== null) {
+                endTime = minutesToHhmm(nextMin - 1);
+            } else if (isSunsetSlot(nextSlot)) {
+                endTime = formatSunsetLabel(nextSlot.start_offset_minutes, false);
+            } else {
+                endTime = subtractOneMinute(nextSlot.start_time || '00:00');
+            }
         }
         
         const motionAction = slot.motion_action === 'scene' ? (slot.scene_name || 'Scene') : 'Do Nothing';
         const afterAction = slot.after_action === 'off' ? 'Turn Off' : (slot.after_action === 'scene' ? (slot.after_scene_name || 'Scene') : 'Do Nothing');
         const dndBadge = slot.do_not_disturb ? '<span class="ml-2 text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded"><i class="fas fa-moon mr-1"></i>DND</span>' : '';
+        const sunsetWarnBadge = (sunsetSlot && !sunStatus.configured)
+            ? '<span class="ml-2 text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded"><i class="fas fa-exclamation-triangle mr-1"></i>Hue Location Off</span>'
+            : '';
         const durationSeconds = getSlotAfterDurationSeconds(slot);
         
         slotDiv.innerHTML = `
             <div class="flex justify-between items-center">
                 <div class="flex-1">
-                    <div class="flex items-center space-x-2">
-                        <i class="fas fa-clock text-teal-600"></i>
-                        <span class="font-medium text-gray-900">${slot.start_time} - ${endTime}</span>
+                    <div class="flex items-center flex-wrap gap-1.5">
+                        ${iconHtml}
+                        <span class="font-medium text-gray-900">${startLabel} - ${endTime}</span>
                         ${dndBadge}
+                        ${sunsetWarnBadge}
                     </div>
                     <div class="text-sm text-gray-600 mt-1">
                         <i class="fas fa-running text-xs mr-1"></i>Motion → ${motionAction}
@@ -640,6 +848,10 @@ function addTimeSlot() {
     
     // Reset form
     document.getElementById('slot-start-time').value = '00:00';
+    document.getElementById('slot-sunset-direction').value = 'at';
+    document.getElementById('slot-sunset-offset-minutes').value = '30';
+    setSlotStartType('fixed');
+    updateSunsetOptionAvailability();
     document.getElementById('slot-motion-action').value = 'scene';
     document.getElementById('slot-scene-select').value = '';
     document.getElementById('slot-after-duration').value = '300';
@@ -661,7 +873,26 @@ function editTimeSlot(index) {
     // Load scenes first, then set values after scenes are loaded
     loadTimeSlotScenes().then(() => {
         // Set form values after scenes are loaded
+        const sunsetSlot = isSunsetSlot(slot);
         document.getElementById('slot-start-time').value = slot.start_time || '00:00';
+        const offset = parseInt(slot.start_offset_minutes, 10) || 0;
+        if (offset < 0) {
+            document.getElementById('slot-sunset-direction').value = 'before';
+            document.getElementById('slot-sunset-offset-minutes').value = String(Math.abs(offset));
+        } else if (offset > 0) {
+            document.getElementById('slot-sunset-direction').value = 'after';
+            document.getElementById('slot-sunset-offset-minutes').value = String(offset);
+        } else {
+            document.getElementById('slot-sunset-direction').value = 'at';
+            document.getElementById('slot-sunset-offset-minutes').value = '30';
+        }
+        const typeInput = document.getElementById('slot-start-type');
+        if (typeInput) typeInput.value = sunsetSlot ? 'sunset' : 'fixed';
+        document.getElementById('slot-fixed-time-container').classList.toggle('hidden', sunsetSlot);
+        document.getElementById('slot-sunset-time-container').classList.toggle('hidden', !sunsetSlot);
+        updateSunsetOptionAvailability();
+        updateSunsetOffsetUI();
+
         document.getElementById('slot-motion-action').value = slot.motion_action || 'scene';
         document.getElementById('slot-scene-select').value = slot.scene_id || '';
         document.getElementById('slot-after-duration').value = getSlotAfterDurationSeconds(slot);
@@ -736,6 +967,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function saveTimeSlot() {
+    const startType = document.getElementById('slot-start-type')?.value === 'sunset' ? 'sunset' : 'fixed';
     const motionAction = document.getElementById('slot-motion-action').value;
     const afterAction = document.getElementById('slot-after-action').value;
     const rawAfterDuration = parseInt(document.getElementById('slot-after-duration').value, 10);
@@ -743,8 +975,32 @@ function saveTimeSlot() {
         ? Math.max(1, Math.min(3600, rawAfterDuration))
         : 300;
     
+    let startTime = '';
+    let startOffsetMinutes = 0;
+
+    if (startType === 'sunset') {
+        if (!sunStatus.configured) {
+            showToast('Sunset Unavailable', sunStatus.reason || 'Configure Home Location in the Philips Hue app first', 'error');
+            return;
+        }
+        const parsedOffset = getSelectedSunsetOffsetMinutes();
+        if (parsedOffset === null) {
+            showToast('Invalid Offset', 'Sunset offset must be between 1 and 180 minutes', 'error');
+            return;
+        }
+        startOffsetMinutes = parsedOffset;
+    } else {
+        startTime = document.getElementById('slot-start-time').value;
+        if (!startTime) {
+            showToast('Error', 'Please set a start time', 'error');
+            return;
+        }
+    }
+
     const timeSlot = {
-        start_time: document.getElementById('slot-start-time').value,
+        start_type: startType,
+        start_time: startTime,
+        start_offset_minutes: startOffsetMinutes,
         motion_action: motionAction,
         after_duration_seconds: afterDurationSeconds,
         after_action: afterAction,
@@ -779,11 +1035,6 @@ function saveTimeSlot() {
     } else {
         timeSlot.after_scene_id = '';
         timeSlot.after_scene_name = '';
-    }
-    
-    if (!timeSlot.start_time) {
-        showToast('Error', 'Please set a start time', 'error');
-        return;
     }
     
     if (editingTimeSlotIndex >= 0) {
@@ -910,6 +1161,7 @@ function confirmDelete() {
 
 // Initialize
 document.addEventListener('DOMContentLoaded', function() {
+    loadSunStatus(false);
     loadDevices();
     setInterval(pollMotionStates, 2000); // Poll every 2 seconds
 });

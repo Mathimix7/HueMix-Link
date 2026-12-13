@@ -579,6 +579,54 @@ def get_overview_counts():
         }), 200
 
 
+@api_bp.route('/sun/status', methods=['GET'])
+def get_sun_status():
+    """Return Hue Bridge geolocation / sunset availability and today's sunset time."""
+    config = bridge_controller.load_config()
+    if not config or not config.get('ip'):
+        return jsonify({
+            "success": True,
+            "configured": False,
+            "available": False,
+            "sunset_time": None,
+            "day_type": None,
+            "reason": "Hue Bridge is not configured",
+        })
+
+    hue = hue_service.get_controller()
+    force_refresh = request.args.get('refresh', '').strip().lower() in ('1', 'true', 'yes')
+    state = hue_state_manager.get_sunset_info(
+        hue_controller=hue,
+        force_refresh=force_refresh,
+        max_age_seconds=15,
+    )
+
+    configured = bool(state.get('is_configured'))
+    available = bool(state.get('available'))
+    day_type = state.get('day_type')
+    sunset_time = state.get('sunset_time')
+
+    reason = None
+    if not hue:
+        reason = "Hue Bridge is not connected"
+    elif not configured:
+        reason = "Home Location is not configured on your Hue Bridge (set it in the Philips Hue app)"
+    elif not available:
+        if day_type in ('polar_day', 'polar_night'):
+            reason = f"No sunset today ({day_type.replace('_', ' ')})"
+        else:
+            reason = "Sunset time is currently unavailable from Hue Bridge"
+
+    return jsonify({
+        "success": True,
+        "configured": configured,
+        "available": available,
+        "sunset_time": sunset_time,
+        "day_type": day_type,
+        "reason": reason,
+    })
+
+
 @api_bp.route('/status/bridge', methods=['GET'])
 def get_bridge_status():
     """Get Hue Bridge connection status."""

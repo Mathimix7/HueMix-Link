@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional, Tuple
 
 DEFAULT_CR123A_MEDIAN_WINDOW = 7
 DEFAULT_CR123A_SWAP_DELTA_MV = 150
+CR123A_CURVE_VERSION = 2
 
 
 def calculate_battery_percent(voltage_mv: int, battery_type: str = 'li_ion') -> Optional[int]:
@@ -16,23 +17,23 @@ def calculate_battery_percent(voltage_mv: int, battery_type: str = 'li_ion') -> 
 
     normalized_type = (battery_type or 'li_ion').strip().lower()
     if normalized_type == 'cr123a':
-        # Empirically calibrated for ESP32 CR123A (Li-MnO2) discharge:
-        # flat upper plateau (3042-3085 mV), linear mid-range, steep knee to ~2590 mV brownout.
+        # Calibrated for ESP32 CR123A (Li-MnO2) discharge:
+        # tolerant upper plateau (3000-3085 mV) for cell/ADC variance and 24h settling,
+        # smooth mid-range, and calibrated low knee down to ~2590 mV ESP32 brownout.
         curve = [
             (2590, 0),
-            (2650, 2),
-            (2700, 5),
-            (2750, 10),
-            (2805, 15),
-            (2830, 20),
-            (2860, 25),
-            (2890, 30),
-            (2925, 40),
-            (2975, 50),
-            (3010, 60),
-            (3042, 70),
-            (3052, 80),
-            (3065, 90),
+            (2640, 2),
+            (2680, 5),
+            (2750, 12),
+            (2805, 20),
+            (2860, 30),
+            (2900, 40),
+            (2935, 50),
+            (2965, 60),
+            (2990, 70),
+            (3015, 80),
+            (3040, 90),
+            (3065, 96),
             (3085, 100),
         ]
     else:
@@ -105,6 +106,10 @@ def update_battery_reading(
     samples = [int(v) for v in raw_samples if isinstance(v, (int, float))] if isinstance(raw_samples, list) else []
     prev_filtered_mv = state.get('filtered_mv')
     prev_percent = state.get('percent')
+    if state.get('curve_version') != CR123A_CURVE_VERSION:
+        # Reset latched percentage when the CR123A curve changes so existing
+        # devices recalculate cleanly while keeping their rolling voltage window.
+        prev_percent = None
 
     swapped = False
     if isinstance(prev_filtered_mv, (int, float)) and (voltage_mv - prev_filtered_mv) >= swap_delta_mv:
@@ -128,5 +133,6 @@ def update_battery_reading(
         'samples': samples,
         'filtered_mv': filtered_mv,
         'percent': percent,
+        'curve_version': CR123A_CURVE_VERSION,
     }
     return percent, new_state, swapped

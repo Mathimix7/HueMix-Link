@@ -1,27 +1,39 @@
 """Shared battery helpers used across device views and services."""
 from __future__ import annotations
 
-from typing import Optional
+from statistics import median
+from typing import Any, Dict, Optional, Tuple
+
+
+DEFAULT_CR123A_MEDIAN_WINDOW = 7
+DEFAULT_CR123A_SWAP_DELTA_MV = 150
 
 
 def calculate_battery_percent(voltage_mv: int, battery_type: str = 'li_ion') -> Optional[int]:
     """Estimate battery percentage from voltage using chemistry-specific curves."""
-    if voltage_mv < 500: # voltage too low, pin floating
+    if voltage_mv < 500:  # voltage too low, pin floating
         return None
 
     normalized_type = (battery_type or 'li_ion').strip().lower()
     if normalized_type == 'cr123a':
+        # Empirically calibrated for ESP32 CR123A (Li-MnO2) discharge:
+        # flat upper plateau (3042-3085 mV), linear mid-range, steep knee to ~2590 mV brownout.
         curve = [
-            (2200, 0),
-            (2400, 5),
-            (2500, 10),
-            (2600, 20),
-            (2700, 35),
-            (2800, 50),
-            (2900, 65),
-            (3000, 80),
-            (3050, 92),
-            (3100, 100),
+            (2590, 0),
+            (2650, 2),
+            (2700, 5),
+            (2750, 10),
+            (2805, 15),
+            (2830, 20),
+            (2860, 25),
+            (2890, 30),
+            (2925, 40),
+            (2975, 50),
+            (3010, 60),
+            (3042, 70),
+            (3052, 80),
+            (3065, 90),
+            (3085, 100),
         ]
     else:
         curve = [
@@ -54,3 +66,67 @@ def calculate_battery_percent(voltage_mv: int, battery_type: str = 'li_ion') -> 
         lower_v, lower_p = upper_v, upper_p
 
     return 0
+
+
+def update_battery_reading(
+    voltage_mv: int,
+    battery_type: str = 'li_ion',
+    filter_state: Optional[Dict[str, Any]] = None,
+    *,
+    window_size: int = DEFAULT_CR123A_MEDIAN_WINDOW,
+    swap_delta_mv: int = DEFAULT_CR123A_SWAP_DELTA_MV,
+) -> Tuple[Optional[int], Optional[Dict[str, Any]], bool]:
+    """Compute battery percentage with rolling-median + monotonic latch for CR123A.
+
+    For rechargeable batteries (e.g. ``li_ion``), maps voltage directly and clears
+    any primary-cell latch state so charging increases percentage normally.
+
+    For primary ``cr123a`` cells:
+      1. Detects a fresh battery swap when ``voltage_mv - prev_filtered_mv >= swap_delta_mv``
+         and resets the rolling window + latch immediately.
+      2. Applies a causal rolling median over the last ``window_size`` readings to
+         reject transient RF TX / ADC sag spikes before mapping to percentage.
+      3. Latches percentage monotonically downward so flat-plateau noise never ticks
+         the displayed percentage back up.
+
+    Returns:
+        ``(battery_percent, new_filter_state, battery_swapped)`` where
+        ``new_filter_state`` is a JSON-serializable dict (or ``None`` for non-CR123A).
+    """
+    if voltage_mv < 500:  # voltage too low, pin floating / USB powered
+        return None, filter_state, False
+
+    normalized_type = (battery_type or 'li_ion').strip().lower()
+    if normalized_type != 'cr123a':
+        return calculate_battery_percent(voltage_mv, normalized_type), None, False
+
+    state = filter_state if isinstance(filter_state, dict) else {}
+    raw_samples = state.get('samples')
+    samples = [int(v) for v in raw_samples if isinstance(v, (int, float))] if isinstance(raw_samples, list) else []
+    prev_filtered_mv = state.get('filtered_mv')
+    prev_percent = state.get('percent')
+
+    swapped = False
+    if isinstance(prev_filtered_mv, (int, float)) and (voltage_mv - prev_filtered_mv) >= swap_delta_mv:
+        swapped = True
+        samples = [int(voltage_mv)]
+        prev_percent = None
+    else:
+        samples.append(int(voltage_mv))
+        if len(samples) > max(1, window_size):
+            samples = samples[-max(1, window_size):]
+
+    filtered_mv = int(round(median(samples)))
+    candidate_percent = calculate_battery_percent(filtered_mv, 'cr123a')
+
+    if candidate_percent is not None and isinstance(prev_percent, (int, float)):
+        percent = min(int(prev_percent), candidate_percent)
+    else:
+        percent = candidate_percent
+
+    new_state: Dict[str, Any] = {
+        'samples': samples,
+        'filtered_mv': filtered_mv,
+        'percent': percent,
+    }
+    return percent, new_state, swapped

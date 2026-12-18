@@ -7,7 +7,7 @@ import logging
 from typing import Optional, List, Dict
 from datetime import datetime
 from services.data_manager import data_manager
-from services.battery import calculate_battery_percent
+from services.battery import calculate_battery_percent, update_battery_reading
 from constants import (
     FILE_BUTTONS, FILE_GATEWAYS, FILE_LIGHTSTRIPS, FILE_MOTION_SENSORS, FILE_DOOR_SENSORS, FILE_D12_DEVICES,
     DEV_REMOTE, DEV_BUTTON,
@@ -589,7 +589,18 @@ class DeviceManager:
                     if battery_mv is not None:
                         active_battery_type = battery_type or sensor.get('battery_type', 'li_ion')
                         sensor['battery_mv'] = battery_mv
-                        sensor['battery_percent'] = calculate_battery_percent(battery_mv, active_battery_type)
+                        battery_percent, filter_state, swapped = update_battery_reading(
+                            battery_mv,
+                            active_battery_type,
+                            sensor.get('battery_filter_state'),
+                        )
+                        sensor['battery_percent'] = battery_percent
+                        if filter_state is not None:
+                            sensor['battery_filter_state'] = filter_state
+                        else:
+                            sensor.pop('battery_filter_state', None)
+                        if swapped:
+                            logger.info(f"Door sensor {sensor_mac}: CR123A battery swap detected ({battery_mv} mV)")
                         sensor['battery_last_updated'] = now_iso
 
                     # Update light level if provided
@@ -764,7 +775,18 @@ class DeviceManager:
                     if battery_mv is not None:
                         active_battery_type = battery_type or device.get('battery_type', 'li_ion')
                         device['battery_mv'] = battery_mv
-                        device['battery_percent'] = calculate_battery_percent(battery_mv, active_battery_type)
+                        battery_percent, filter_state, swapped = update_battery_reading(
+                            battery_mv,
+                            active_battery_type,
+                            device.get('battery_filter_state'),
+                        )
+                        device['battery_percent'] = battery_percent
+                        if filter_state is not None:
+                            device['battery_filter_state'] = filter_state
+                        else:
+                            device.pop('battery_filter_state', None)
+                        if swapped:
+                            logger.info(f"D12 device {device_mac}: CR123A battery swap detected ({battery_mv} mV)")
                         device['battery_last_updated'] = now_iso
 
                     # Update version if provided

@@ -201,6 +201,25 @@
                                 Motion sensor only activates when light is below this level
                             </p>
                         </div>
+
+                        <!-- Button Press Cancels Timer -->
+                        <div class="mt-6 bg-gray-50 rounded-lg p-4 border border-gray-200">
+                            <div class="flex items-center justify-between gap-4">
+                                <div class="flex-1 min-w-0">
+                                    <label for="button-cancel-timer-toggle" class="text-sm font-semibold text-gray-800 flex items-center cursor-pointer">
+                                        <i class="fas fa-hand-pointer mr-2 text-teal-600"></i>
+                                        Button Press Cancels Timer
+                                    </label>
+                                    <p class="text-xs text-gray-600 mt-1">
+                                        When this motion sensor's timer is active, pressing a room/zone button cancels the auto-off timer with a single breathe pulse instead of turning the lights off
+                                    </p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" id="button-cancel-timer-toggle" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-teal-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-600"></div>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

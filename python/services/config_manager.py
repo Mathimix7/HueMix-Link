@@ -35,7 +35,6 @@ class ConfigManager:
                 'security_v2_send': False,
                 'require_v2': False,
                 'allow_v1': True,
-                'button_cancel_motion_timer': True,
             }
             self.save_config(default_config)
     
@@ -59,7 +58,6 @@ class ConfigManager:
                     'security_v2_send': False,
                     'require_v2': False,
                     'allow_v1': True,
-                    'button_cancel_motion_timer': True,
                 }
     
     def save_config(self, config):
@@ -94,17 +92,6 @@ class ConfigManager:
         """Set dev mode setting."""
         config = self.load_config()
         config['dev_mode'] = enabled
-        self.save_config(config)
-
-    def get_button_cancel_motion_timer(self) -> bool:
-        """Return whether a button press on a motion-activated room/zone cancels the motion timer first."""
-        config = self.load_config()
-        return bool(config.get('button_cancel_motion_timer', True))
-
-    def set_button_cancel_motion_timer(self, enabled: bool):
-        """Persist the button-cancel-motion-timer automation setting."""
-        config = self.load_config()
-        config['button_cancel_motion_timer'] = bool(enabled)
         self.save_config(config)
 
     def get_allow_rssi_auto_pair(self) -> bool:

@@ -391,47 +391,6 @@ let securityReadiness = {
             .catch(err => {
                 console.error('Error loading dev mode:', err);
             });
-
-        // Load button-cancel-motion-timer setting
-        fetch('/admin/api/button-cancel-motion-timer')
-            .then(r => r.json())
-            .then(data => {
-                const toggle = document.getElementById('button-cancel-motion-timer-toggle');
-                if (data.success && toggle) {
-                    toggle.checked = Boolean(data.enabled);
-                }
-            })
-            .catch(err => {
-                console.error('Error loading button-cancel-motion-timer setting:', err);
-            });
-    }
-
-    function onButtonCancelMotionTimerToggle(checkbox) {
-        const enabled = checkbox.checked;
-        fetch('/admin/api/button-cancel-motion-timer', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: enabled })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showToast(
-                    enabled
-                        ? 'Button press will cancel active motion timers first.'
-                        : 'Button press will turn off rooms immediately.',
-                    'success'
-                );
-            } else {
-                checkbox.checked = !enabled;
-                showToast('Error: ' + (data.error || 'Failed to save setting'), 'error');
-            }
-        })
-        .catch(err => {
-            console.error('Error saving button-cancel-motion-timer setting:', err);
-            checkbox.checked = !enabled;
-            showToast('Error saving setting', 'error');
-        });
     }
 
     function loadSerialGatewaySettings() {

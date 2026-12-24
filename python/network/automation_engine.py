@@ -31,7 +31,6 @@ from constants import (
 from controllers.hue_controller import Hue
 from controllers.color_controller import color_controller
 from services.hue_state_manager import hue_state_manager
-from services.config_manager import config_manager
 from services.data_manager import data_manager
 from services.event_inspector import event_inspector
 from services.time_slot_utils import find_active_time_slot
@@ -1458,6 +1457,7 @@ class AutomationEngine:
                 self._motion_states[sensor_mac]['target_name'] = target_name
                 self._motion_states[sensor_mac]['sensor_name'] = sensor_name
                 self._motion_states[sensor_mac]['last_motion_activity_time'] = time.time()
+                self._motion_states[sensor_mac]['button_cancel_timer'] = bool(config.get('button_cancel_timer', False))
                 self._motion_states[sensor_mac]['dim_warning_active'] = False
                 self._motion_states[sensor_mac].pop('pre_dim_brightness', None)
                 
@@ -2193,13 +2193,18 @@ class AutomationEngine:
                     return True
         return False
 
-    def _get_active_motion_timer_groups(self, target_id: str, target_type: str = 'room') -> List[str]:
-        """Return target_id and any overlapping room/zone IDs that have an active motion timer."""
-        candidate_ids = [target_id]
-        for related_id in hue_state_manager.get_overlapping_group_ids(target_id, target_type):
-            if related_id not in candidate_ids:
-                candidate_ids.append(related_id)
-        return [gid for gid in candidate_ids if self._group_has_active_motion_timer(gid)]
+    def _is_motion_sensor_button_cancel_enabled(self, sensor_mac: str, state: Dict) -> bool:
+        """Return whether a motion sensor is configured for button-press timer cancellation."""
+        try:
+            sensors = data_manager.read_json(FILE_MOTION_SENSORS, default=[])
+            sensor_mac_upper = sensor_mac.upper()
+            for sensor in sensors:
+                if sensor.get('mac_address', '').upper() == sensor_mac_upper:
+                    cfg = sensor.get('config') or {}
+                    return bool(cfg.get('button_cancel_timer', False))
+        except Exception as e:
+            logger.debug(f"Falling back to cached button_cancel_timer for {sensor_mac}: {e}")
+        return bool(state.get('button_cancel_timer', False))
 
     def _try_cancel_motion_timer_on_button_press(
         self,
@@ -2209,29 +2214,40 @@ class AutomationEngine:
     ) -> bool:
         """Cancel active motion timer(s) and show single-breathe feedback instead of turning off.
 
+        Only triggers when at least one active motion timer on the target (or overlapping
+        room/zone) belongs to a motion sensor with `button_cancel_timer` enabled.
+
         Returns:
-            True if an active motion timer was found and cancelled (caller should skip turning off),
-            False otherwise.
+            True if an eligible active motion timer was found and cancelled (caller should skip
+            turning off), False otherwise.
         """
-        if not config_manager.get_button_cancel_motion_timer():
-            return False
+        candidate_ids = [target_id]
+        for related_id in hue_state_manager.get_overlapping_group_ids(target_id, target_type):
+            if related_id not in candidate_ids:
+                candidate_ids.append(related_id)
 
-        active_groups = self._get_active_motion_timer_groups(target_id, target_type)
-        if not active_groups:
-            return False
-
-        # Capture pre-dim brightness if any active timer was already in its dim-warning phase.
+        active_groups: List[str] = []
+        eligible_found = False
         pre_dim_brightness: Optional[float] = None
         with self._motion_lock:
-            for state in self._motion_states.values():
-                if state.get('target_id') not in active_groups:
+            for sensor_mac, state in self._motion_states.items():
+                gid = state.get('target_id')
+                if gid not in candidate_ids:
                     continue
                 timer = state.get('after_timer')
-                if timer and timer.is_alive() and state.get('dim_warning_active'):
-                    saved = state.get('pre_dim_brightness')
-                    if isinstance(saved, (int, float)):
-                        pre_dim_brightness = float(saved)
-                        break
+                if not (timer and timer.is_alive()):
+                    continue
+                if gid not in active_groups:
+                    active_groups.append(gid)
+                if self._is_motion_sensor_button_cancel_enabled(sensor_mac, state):
+                    eligible_found = True
+                    if pre_dim_brightness is None and state.get('dim_warning_active'):
+                        saved = state.get('pre_dim_brightness')
+                        if isinstance(saved, (int, float)):
+                            pre_dim_brightness = float(saved)
+
+        if not eligible_found or not active_groups:
+            return False
 
         for gid in active_groups:
             self._cancel_motion_timers_for_group(gid)

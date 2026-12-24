@@ -191,7 +191,8 @@ def configure_motion_sensor():
         'cooldown_seconds': data.get('cooldown_seconds', 60),
         'light_sensitivity': data.get('light_sensitivity', 5),
         'time_slots': data.get('time_slots', []),
-        'enabled': data.get('enabled', True)
+        'enabled': data.get('enabled', True),
+        'button_cancel_timer': bool(data.get('button_cancel_timer', False)),
     }
 
     # Validate cooldown as an integer in the 5-60 second firmware range

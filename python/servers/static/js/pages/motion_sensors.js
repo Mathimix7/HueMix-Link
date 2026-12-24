@@ -649,6 +649,11 @@ function openConfigModal(deviceId) {
     initializeLightSensitivityPicker();
     const lightLevel = config.light_sensitivity !== undefined ? config.light_sensitivity : 5;
     setLightSensitivity(lightLevel);
+
+    const buttonCancelTimerToggle = document.getElementById('button-cancel-timer-toggle');
+    if (buttonCancelTimerToggle) {
+        buttonCancelTimerToggle.checked = Boolean(config.button_cancel_timer);
+    }
     
     document.getElementById('config-modal').classList.remove('hidden');
 }
@@ -1071,6 +1076,7 @@ function saveConfiguration() {
     const targetType = roomSelect.options[roomSelect.selectedIndex]?.dataset.type || 'room';
     const cooldown = parseInt(document.getElementById('cooldown-input').value) || 60;
     const lightSensitivity = getLightSensitivity();
+    const buttonCancelTimer = Boolean(document.getElementById('button-cancel-timer-toggle')?.checked);
 
     fetch('/motion-sensors/api/configure', {
         method: 'POST',
@@ -1082,6 +1088,7 @@ function saveConfiguration() {
             target_type: targetType,
             cooldown_seconds: cooldown,
             light_sensitivity: lightSensitivity,
+            button_cancel_timer: buttonCancelTimer,
             time_slots: currentTimeSlots
         })
     })

@@ -304,6 +304,40 @@ def set_dev_mode():
         }), 500
 
 
+@admin_bp.route('/api/button-cancel-motion-timer', methods=['GET'])
+def get_button_cancel_motion_timer():
+    """Get whether button presses cancel active motion timers before turning off lights."""
+    try:
+        enabled = config_manager.get_button_cancel_motion_timer()
+        return jsonify({
+            'success': True,
+            'enabled': enabled,
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+        }), 500
+
+
+@admin_bp.route('/api/button-cancel-motion-timer', methods=['POST'])
+def set_button_cancel_motion_timer():
+    """Set whether button presses cancel active motion timers before turning off lights."""
+    try:
+        data = request.get_json(silent=True) or {}
+        enabled = bool(data.get('enabled', True))
+        config_manager.set_button_cancel_motion_timer(enabled)
+        return jsonify({
+            'success': True,
+            'enabled': enabled,
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+        }), 500
+
+
 @admin_bp.route('/api/serial-gateway', methods=['GET'])
 def get_serial_gateway_settings():
     """Get USB serial gateway settings."""

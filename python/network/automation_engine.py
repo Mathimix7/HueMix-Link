@@ -31,6 +31,7 @@ from constants import (
 from controllers.hue_controller import Hue
 from controllers.color_controller import color_controller
 from services.hue_state_manager import hue_state_manager
+from services.config_manager import config_manager
 from services.data_manager import data_manager
 from services.event_inspector import event_inspector
 from services.time_slot_utils import find_active_time_slot
@@ -369,6 +370,10 @@ class AutomationEngine:
                 room_is_on = self._is_group_currently_on(target_id, target_type)
                 
                 if room_is_on:
+                    if self._try_cancel_motion_timer_on_button_press(target_id, target_type, source='remote'):
+                        state['scene_index'] = 0
+                        state['last_press'] = 0
+                        return
                     logger.info(f"Remote {remote_mac}: Timeout expired, turning off {target_type} {target_id}")
                     self._turn_off_group(target_id, target_type)
                     state['scene_index'] = 0
@@ -508,6 +513,8 @@ class AutomationEngine:
             room_is_on = self._is_group_currently_on(target_id, target_type)
             
             if room_is_on:
+                if self._try_cancel_motion_timer_on_button_press(target_id, target_type, source='remote'):
+                    return
                 logger.info(f"Remote toggle: Turning off {target_type} {target_id}")
                 self._turn_off_group(target_id, target_type, source='remote')
             else:
@@ -570,6 +577,11 @@ class AutomationEngine:
                 room_is_on = self._is_group_currently_on(target_id, target_type)
                 
                 if room_is_on:
+                    if self._try_cancel_motion_timer_on_button_press(target_id, target_type, source='button'):
+                        state['scene_index'] = 0
+                        state['last_press'] = 0
+                        state['brightness_direction'] = -1
+                        return
                     # Turn off room
                     logger.info(f"Button {button_mac}: Timeout expired, turning off {target_type} {target_id}")
                     self._turn_off_group(target_id, target_type)
@@ -1125,7 +1137,7 @@ class AutomationEngine:
                 reason='Lights are currently off',
                 details={'grouped_light_id': grouped_light_id},
             )
-            return
+            return None
 
         current_brightness = grouped_light.get('dimming', {}).get('brightness', 50.0)
 
@@ -1179,6 +1191,7 @@ class AutomationEngine:
             },
         )
         logger.info(f"{target_type.capitalize()} {group_id} dimmed: {current_brightness:.1f}% -> {new_brightness:.1f}%")
+        return current_brightness
     
     # ===== Motion Sensor Event Handling =====
 
@@ -1445,6 +1458,8 @@ class AutomationEngine:
                 self._motion_states[sensor_mac]['target_name'] = target_name
                 self._motion_states[sensor_mac]['sensor_name'] = sensor_name
                 self._motion_states[sensor_mac]['last_motion_activity_time'] = time.time()
+                self._motion_states[sensor_mac]['dim_warning_active'] = False
+                self._motion_states[sensor_mac].pop('pre_dim_brightness', None)
                 
                 # Schedule after action
                 after_duration = self._get_motion_after_duration_seconds(current_slot)
@@ -2050,11 +2065,14 @@ class AutomationEngine:
                 f"⚠️  Motion sensor {sensor_mac} dimming lights in {target_type} {target_id} "
                 f"(warning: off in {warning_lead_seconds}s)"
             )
-            self._dim_group_brightness(target_id, target_type, dim_percentage=0.5)
+            pre_dim_brightness = self._dim_group_brightness(target_id, target_type, dim_percentage=0.5)
             
             # Schedule final off action using the configured warning lead.
             with self._motion_lock:
                 if sensor_mac in self._motion_states:
+                    self._motion_states[sensor_mac]['dim_warning_active'] = True
+                    if pre_dim_brightness is not None:
+                        self._motion_states[sensor_mac]['pre_dim_brightness'] = pre_dim_brightness
                     timer = threading.Timer(
                         warning_lead_seconds,
                         self._execute_motion_after_action,
@@ -2125,6 +2143,8 @@ class AutomationEngine:
             with self._motion_lock:
                 if sensor_mac in self._motion_states:
                     self._motion_states[sensor_mac]['after_timer'] = None
+                    self._motion_states[sensor_mac]['dim_warning_active'] = False
+                    self._motion_states[sensor_mac].pop('pre_dim_brightness', None)
     
     def _cancel_motion_timers_for_group(self, group_id: str):
         """Cancel all pending motion sensor after-action timers for a specific room/zone.
@@ -2143,6 +2163,8 @@ class AutomationEngine:
                     if timer and timer.is_alive():
                         timer.cancel()
                         state['after_timer'] = None
+                        state['dim_warning_active'] = False
+                        state.pop('pre_dim_brightness', None)
                         cancelled_count += 1
                         logger.debug(f"Cancelled motion timer for sensor {sensor_mac} ({group_id} was manually changed)")
             
@@ -2170,6 +2192,188 @@ class AutomationEngine:
                 if timer and timer.is_alive():
                     return True
         return False
+
+    def _get_active_motion_timer_groups(self, target_id: str, target_type: str = 'room') -> List[str]:
+        """Return target_id and any overlapping room/zone IDs that have an active motion timer."""
+        candidate_ids = [target_id]
+        for related_id in hue_state_manager.get_overlapping_group_ids(target_id, target_type):
+            if related_id not in candidate_ids:
+                candidate_ids.append(related_id)
+        return [gid for gid in candidate_ids if self._group_has_active_motion_timer(gid)]
+
+    def _try_cancel_motion_timer_on_button_press(
+        self,
+        target_id: str,
+        target_type: str = 'room',
+        source: str = 'button',
+    ) -> bool:
+        """Cancel active motion timer(s) and show single-breathe feedback instead of turning off.
+
+        Returns:
+            True if an active motion timer was found and cancelled (caller should skip turning off),
+            False otherwise.
+        """
+        if not config_manager.get_button_cancel_motion_timer():
+            return False
+
+        active_groups = self._get_active_motion_timer_groups(target_id, target_type)
+        if not active_groups:
+            return False
+
+        # Capture pre-dim brightness if any active timer was already in its dim-warning phase.
+        pre_dim_brightness: Optional[float] = None
+        with self._motion_lock:
+            for state in self._motion_states.values():
+                if state.get('target_id') not in active_groups:
+                    continue
+                timer = state.get('after_timer')
+                if timer and timer.is_alive() and state.get('dim_warning_active'):
+                    saved = state.get('pre_dim_brightness')
+                    if isinstance(saved, (int, float)):
+                        pre_dim_brightness = float(saved)
+                        break
+
+        for gid in active_groups:
+            self._cancel_motion_timers_for_group(gid)
+
+        group_name = self._resolve_group_name(target_id, target_type)
+        logger.info(
+            f"Button ({source}) cancelled active motion timer(s) in {target_type} {target_id} "
+            f"({group_name}) instead of turning off"
+        )
+        event_inspector.emit(
+            'automation',
+            'motion_timer_override',
+            f"Button cancelled motion timer in {group_name} (kept lights on)",
+            outcome='executed',
+            target_name=group_name,
+            target_id=target_id,
+            target_type=target_type,
+            details={
+                'source': source,
+                'cancelled_groups': active_groups,
+                'restored_brightness': round(pre_dim_brightness, 1) if pre_dim_brightness is not None else None,
+                'feedback': 'breathe',
+            },
+        )
+
+        # Trigger single-breathe feedback asynchronously so button handling never blocks.
+        trace_id = event_inspector.current_trace_id()
+        trace_start = event_inspector.current_trace_start()
+        threading.Thread(
+            target=self._trigger_motion_cancel_feedback,
+            args=(target_id, target_type, pre_dim_brightness, trace_id, trace_start),
+            daemon=True,
+        ).start()
+        return True
+
+    def _trigger_motion_cancel_feedback(
+        self,
+        group_id: str,
+        target_type: str = 'room',
+        restore_brightness: Optional[float] = None,
+        trace_id: Optional[str] = None,
+        trace_start: Optional[float] = None,
+    ):
+        """Run a single smooth breathe pulse (fade down/up and back) on the grouped_light.
+
+        Hue CLIP v2's `alert: {'action': 'breathe'}` loops for ~15 seconds, so we perform a
+        single ~0.8s smooth brightness breathe via `dimming` + `dynamics.duration` instead.
+        If `restore_brightness` is provided (cancelled during dim warning), the breathe ends
+        at the restored pre-dim brightness.
+        """
+        group_name = self._resolve_group_name(group_id, target_type)
+        grouped_light_id = self._resolve_grouped_light_id(group_id, target_type)
+        if not grouped_light_id:
+            logger.error(f"Cannot send breathe feedback for {target_type} {group_id}: grouped_light not found")
+            return
+
+        def _run():
+            t0 = time.monotonic()
+            try:
+                if restore_brightness is not None:
+                    target_brightness = max(1.0, min(100.0, float(restore_brightness)))
+                else:
+                    grouped_light = self.hue.get_grouped_light(grouped_light_id)
+                    if grouped_light.get('on', {}).get('on') is False:
+                        return
+                    target_brightness = max(
+                        1.0,
+                        min(100.0, float(grouped_light.get('dimming', {}).get('brightness', 50.0))),
+                    )
+
+                # Pick a clearly visible pulse target: dim down when bright, boost up when dim.
+                if target_brightness >= 30.0:
+                    pulse_brightness = max(1.0, target_brightness * 0.45)
+                else:
+                    pulse_brightness = min(100.0, target_brightness + 35.0)
+
+                duration_ms = 350
+                self._remember_group_trace(group_id, target_type, expected_brightness=pulse_brightness)
+                self.hue._put_resource(
+                    'grouped_light',
+                    grouped_light_id,
+                    {
+                        'dimming': {'brightness': pulse_brightness},
+                        'dynamics': {'duration': duration_ms},
+                    },
+                )
+                time.sleep(0.4)
+
+                self._remember_group_trace(group_id, target_type, expected_brightness=target_brightness)
+                self.hue._put_resource(
+                    'grouped_light',
+                    grouped_light_id,
+                    {
+                        'dimming': {'brightness': target_brightness},
+                        'dynamics': {'duration': duration_ms},
+                    },
+                )
+                self._set_brightness_target(group_id, target_brightness)
+            except Exception as e:
+                latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                logger.error(f"Failed to trigger single breathe feedback in {target_type} {group_id}: {e}")
+                event_inspector.emit(
+                    'hue',
+                    'group_feedback_error',
+                    f"Failed to trigger breathe feedback in {group_name}",
+                    outcome='error',
+                    target_name=group_name,
+                    target_id=group_id,
+                    target_type=target_type,
+                    metrics={'latency_ms': latency_ms},
+                    reason=str(e),
+                    details={'grouped_light_id': grouped_light_id, 'action': 'single_breathe'},
+                )
+                return
+
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            event_inspector.emit(
+                'hue',
+                'group_feedback',
+                f"Triggered single breathe feedback in {group_name} ({latency_ms} ms)",
+                outcome='executed',
+                target_name=group_name,
+                target_id=group_id,
+                target_type=target_type,
+                metrics={'latency_ms': latency_ms},
+                details={
+                    'grouped_light_id': grouped_light_id,
+                    'action': 'single_breathe',
+                    'pulse_brightness': round(pulse_brightness, 1),
+                    'restored_brightness': round(target_brightness, 1),
+                },
+            )
+            logger.info(
+                f"Triggered single breathe feedback in {target_type} {group_id} "
+                f"({target_brightness:.0f}% -> {pulse_brightness:.0f}% -> {target_brightness:.0f}%)"
+            )
+
+        if trace_id:
+            with event_inspector.trace(trace_id, trace_start):
+                _run()
+        else:
+            _run()
 
     def _group_has_recent_motion_activity(self, group_id: str, window_seconds: float) -> bool:
         """Check whether motion activity happened recently in a room/zone."""

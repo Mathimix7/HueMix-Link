@@ -11,6 +11,7 @@ import requests
 import re
 import base64
 import json
+import tempfile
 from werkzeug.utils import secure_filename
 from services.ota_manager import ota_manager
 from network.device_manager import device_manager
@@ -1173,6 +1174,196 @@ def start_ota(device_mac):
         
     except Exception as e:
         logger.error(f"Failed to start OTA: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _resolve_device_for_dev_flash(device_mac: str):
+    """Resolve a device by MAC for single-device dev-flash OTA.
+
+    Returns:
+        Tuple of (canonical_mac, device_type_code, actual_firmware_key, last_gateway_mac, matched_gateway)
+        or (None, None, None, None, None) if not found.
+    """
+    target_upper = device_mac.strip().upper()
+
+    # Gateways (check both WiFi MAC and Radio MAC)
+    for gw in device_manager.get_all_gateways():
+        wifi_mac = (gw.get('mac_address') or '').upper()
+        radio_mac = (gw.get('radio_mac') or '').upper()
+        is_serial = _is_serial_gateway(gw)
+        if radio_mac and radio_mac == target_upper:
+            fw_key = 'gateway_radio_python' if is_serial else 'gateway_radio'
+            return gw.get('radio_mac'), DEV_GATEWAY, fw_key, None, gw
+        if wifi_mac and wifi_mac == target_upper:
+            if is_serial:
+                return gw.get('mac_address'), DEV_GATEWAY, 'gateway_net', None, gw
+            return gw.get('mac_address'), DEV_GATEWAY, 'gateway_net', None, gw
+
+    # Lightstrips
+    for light in device_manager.get_all_lights():
+        if (light.get('mac_address') or '').upper() == target_upper:
+            model_id = light.get('model_id')
+            fw_key = f"lightstrip_model{model_id}" if model_id else 'lightstrip'
+            return light.get('mac_address'), DEV_LIGHT, fw_key, None, None
+
+    # Buttons / Remotes
+    for btn in device_manager.get_all_buttons():
+        if (btn.get('mac_address') or '').upper() == target_upper:
+            btn_type = btn.get('device_type', DEV_BUTTON)
+            base = 'remote' if btn_type == DEV_REMOTE else 'button'
+            platform = (btn.get('platform') or '').strip().lower()
+            fw_key = f"{base}_{platform}" if platform and platform != 'unknown' else base
+            return btn.get('mac_address'), btn_type, fw_key, None, None
+
+    # Motion sensors
+    for sensor in device_manager.get_all_motion_sensors():
+        if (sensor.get('mac_address') or '').upper() == target_upper:
+            platform = (sensor.get('platform') or 'esp32').strip().lower()
+            fw_key = f"motion_sensor_{platform}" if platform and platform != 'unknown' else 'motion_sensor'
+            return sensor.get('mac_address'), DEV_MOTION, fw_key, None, None
+
+    # Door sensors
+    for sensor in device_manager.get_all_door_sensors():
+        if (sensor.get('mac_address') or '').upper() == target_upper:
+            platform = (sensor.get('platform') or 'esp32').strip().lower()
+            fw_key = f"door_sensor_{platform}" if platform and platform != 'unknown' else 'door_sensor'
+            return sensor.get('mac_address'), DEV_DOOR, fw_key, None, None
+
+    # D12 dice
+    for dice in device_manager.get_all_d12_devices():
+        if (dice.get('mac_address') or '').upper() == target_upper:
+            platform = (dice.get('platform') or 'esp32').strip().lower()
+            fw_key = f"d12_dice_{platform}" if platform and platform != 'unknown' else 'd12_dice'
+            return dice.get('mac_address'), DEV_D12, fw_key, None, None
+
+    # Plugin devices
+    plugin_devices = plugin_manager.collect_plugin_ota_devices()
+    for pd in plugin_devices:
+        if (pd.get('mac_address') or '').upper() == target_upper:
+            plugin_id = pd.get('plugin_id', '')
+            dev_type = pd.get('device_type', 0)
+            fw_key = f"plugin_{plugin_id}_devtype_{dev_type}"
+            return pd.get('mac_address'), dev_type, fw_key, pd.get('last_gateway_mac'), None
+
+    return None, None, None, None, None
+
+
+def _dev_flash_type_matches(expected_key: str, actual_key: str) -> bool:
+    """Check whether expected firmware type matches the resolved device's type."""
+    exp = expected_key.strip().lower()
+    act = actual_key.strip().lower()
+    if exp == act:
+        return True
+    # Allow matching when device lacks platform/model suffix (e.g. actual='button', expected='button_esp32')
+    if act in ('button', 'remote', 'motion_sensor', 'door_sensor', 'd12_dice', 'lightstrip'):
+        return exp.startswith(f"{act}_") or exp == act
+    return False
+
+
+@ota_bp.route('/api/ota/dev-flash', methods=['POST'])
+def dev_flash_firmware():
+    """One-shot single-device OTA flash for development (requires Developer Mode).
+
+    Accepts multipart/form-data with:
+        - file: .bin firmware binary
+        - mac: target device MAC address
+        - expected_device_type (optional): firmware key to verify against target device
+
+    Does NOT write to local_firmwares.json or expose the binary to other devices.
+    """
+    if not config_manager.get_dev_mode():
+        return jsonify({
+            'success': False,
+            'error': 'Developer Mode is disabled. Enable Developer Mode in Settings to use dev-flash.'
+        }), 403
+
+    try:
+        if 'file' not in request.files:
+            return jsonify({'success': False, 'error': 'No firmware file provided'}), 400
+
+        file = request.files['file']
+        mac = (request.form.get('mac') or '').strip()
+        expected_device_type = (request.form.get('expected_device_type') or '').strip()
+
+        if not file.filename:
+            return jsonify({'success': False, 'error': 'No file selected'}), 400
+        if not file.filename.lower().endswith('.bin'):
+            return jsonify({'success': False, 'error': 'Only .bin files are allowed'}), 400
+        if not mac:
+            return jsonify({'success': False, 'error': 'Target MAC address is required'}), 400
+
+        canonical_mac, device_type, actual_fw_key, last_gateway_mac, matched_gateway = (
+            _resolve_device_for_dev_flash(mac)
+        )
+        if not canonical_mac or device_type is None or not actual_fw_key:
+            return jsonify({'success': False, 'error': f'Device not found: {mac}'}), 404
+
+        if expected_device_type and not _dev_flash_type_matches(expected_device_type, actual_fw_key):
+            return jsonify({
+                'success': False,
+                'error': (
+                    f"Device type mismatch: {canonical_mac} is '{actual_fw_key}', "
+                    f"but firmware is for '{expected_device_type}'"
+                )
+            }), 400
+
+        if device_type == DEV_GATEWAY and matched_gateway:
+            is_serial_gateway = _is_serial_gateway(matched_gateway)
+            if is_serial_gateway and actual_fw_key != 'gateway_radio_python':
+                return jsonify({
+                    'success': False,
+                    'error': 'Serial gateway OTA only supports gateway_radio_python firmware'
+                }), 400
+
+        if ota_manager.has_active_or_queued_session(canonical_mac):
+            return jsonify({
+                'success': False,
+                'error': f'An OTA update is already active or queued for {canonical_mac}'
+            }), 409
+
+        # Save to an isolated temp file (never registers in local_firmwares.json)
+        mac_slug = re.sub(r'[^0-9A-Fa-f]', '', canonical_mac)
+        temp_path = os.path.join(tempfile.gettempdir(), f"huemixlink_dev_ota_{mac_slug}.bin")
+        file.save(temp_path)
+        file_size = os.path.getsize(temp_path)
+
+        logger.info(
+            f"[DEV-FLASH] Starting one-shot OTA for {canonical_mac} "
+            f"(type={actual_fw_key}, size={file_size} bytes)"
+        )
+
+        depends_on_mac = None
+        if device_type == DEV_GATEWAY and matched_gateway and actual_fw_key == 'gateway_net':
+            radio_mac = matched_gateway.get('radio_mac')
+            if radio_mac and radio_mac != canonical_mac and ota_manager.has_active_or_queued_session(radio_mac):
+                depends_on_mac = radio_mac
+
+        success = network_server.start_ota_update(
+            canonical_mac,
+            device_type,
+            temp_path,
+            gateway_preference=last_gateway_mac,
+            depends_on_mac=depends_on_mac,
+        )
+
+        if not success:
+            return jsonify({'success': False, 'error': 'Failed to start OTA update'}), 500
+
+        session = ota_manager.get_session(canonical_mac)
+        session_dict = session.to_dict() if session else None
+        is_queued = bool(session_dict and session_dict.get('state') == 'queued')
+        return jsonify({
+            'success': True,
+            'queued': is_queued,
+            'mac': canonical_mac,
+            'device_type': actual_fw_key,
+            'size': file_size,
+            'session': session_dict,
+            'message': f'Dev OTA {"queued" if is_queued else "started"} for {canonical_mac}'
+        })
+
+    except Exception as e:
+        logger.error(f"[DEV-FLASH] Failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 

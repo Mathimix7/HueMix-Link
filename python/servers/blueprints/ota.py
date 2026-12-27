@@ -1284,6 +1284,11 @@ def dev_flash_firmware():
         file = request.files['file']
         mac = (request.form.get('mac') or '').strip()
         expected_device_type = (request.form.get('expected_device_type') or '').strip()
+        version_str = (request.form.get('version') or '').strip()
+        if not version_str:
+            version_str = extract_version_from_filename(file.filename or '') or ''
+        if version_str and not re.match(r'^\d+\.\d+\.\d+$', version_str):
+            return jsonify({'success': False, 'error': 'Version must be in format X.Y.Z'}), 400
 
         if not file.filename:
             return jsonify({'success': False, 'error': 'No file selected'}), 400
@@ -1322,8 +1327,10 @@ def dev_flash_firmware():
             }), 409
 
         # Save to an isolated temp file (never registers in local_firmwares.json)
+        # Include -vX.Y.Z when provided so ota_manager validates the post-reboot HELLO version
         mac_slug = re.sub(r'[^0-9A-Fa-f]', '', canonical_mac)
-        temp_path = os.path.join(tempfile.gettempdir(), f"huemixlink_dev_ota_{mac_slug}.bin")
+        version_suffix = f"-v{version_str}" if version_str else ""
+        temp_path = os.path.join(tempfile.gettempdir(), f"huemixlink_dev_ota_{mac_slug}{version_suffix}.bin")
         file.save(temp_path)
         file_size = os.path.getsize(temp_path)
 

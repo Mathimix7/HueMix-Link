@@ -93,7 +93,7 @@ uint16_t rxExpectedLen = 0;
 uint8_t rxRawBuffer[MAX_FRAME_BUFFER];
 
 void sendSerialFrame(const uint8_t* data, uint16_t len) {
-  if (len < V2_OVERHEAD || len > V2_MAX_FRAME_ESP32) return;
+  if (len != SERIAL_LOCAL_CMD_LEN && (len < V2_OVERHEAD || len > V2_MAX_FRAME_ESP32)) return;
   uint8_t hdr[3] = { SERIAL_START, (uint8_t)(len & 0xFF), (uint8_t)((len >> 8) & 0xFF) };
   Serial2.write(hdr, 3);
   Serial2.write(data, len);
@@ -152,7 +152,21 @@ void stopDataLedBreathing() {
 }
 
 // --- HANDLE SERIAL PACKET ---
+volatile bool radioFactoryResetAcked = false;
+volatile bool factoryResetInProgress = false;
+
 void handleSerialPacket(uint8_t* data, uint16_t len) {
+  if (len == SERIAL_LOCAL_CMD_LEN) {
+    if (memcmp(data, SERIAL_LOCAL_RESET_ACK_FRAME, SERIAL_LOCAL_CMD_LEN) == 0) {
+      radioFactoryResetAcked = true;
+      Serial.println("[NET] Radio node confirmed factory reset!");
+    }
+    return;
+  }
+  if (factoryResetInProgress) {
+    return;
+  }
+
   Serial.printf("[NET] RX Serial Type 0x%02X (Len %u)\n", data[0], len);
 
   if (WiFi.status() == WL_CONNECTED) {
@@ -190,7 +204,8 @@ void parseSerialByte(uint8_t b) {
       break;
     case S_LEN_HI:
       rxExpectedLen |= ((uint16_t)b << 8);
-      if (rxExpectedLen < V2_OVERHEAD || rxExpectedLen > V2_MAX_FRAME_ESP32) {
+      if (rxExpectedLen != SERIAL_LOCAL_CMD_LEN &&
+          (rxExpectedLen < V2_OVERHEAD || rxExpectedLen > V2_MAX_FRAME_ESP32)) {
         Serial.printf("[NET] Invalid serial frame len %u - resync\n", rxExpectedLen);
         rxState = (b == SERIAL_START) ? S_LEN_LO : S_IDLE;
         rxIndex = 0;
@@ -706,18 +721,43 @@ void sendWiFiStatusToRadio(bool connected) {
 
 void performFactoryReset() {
   Serial.println("FACTORY RESET TRIGGERED!");
-  // Tell the paired radio node over UART to factory-reset its Security v2 keys & HOME_ID too
+  // Tell the paired radio node over UART to factory-reset its Security v2 keys & HOME_ID too.
+  // Use the unconditional local UART control frame (never gated on HOME_ID or radioNodeMAC)
+  // and retry until Radio ACKs so Net and Radio can never desync.
+  factoryResetInProgress = true;
+  radioFactoryResetAcked = false;
+  // Drain any stale queued RX bytes (e.g. accumulated during WiFi reconnect) and reset parser state
+  while (Serial2.available()) {
+    Serial2.read();
+  }
+  rxState = S_IDLE;
+  rxIndex = 0;
+  rxExpectedLen = 0;
   uint8_t zeroMac[6] = {0, 0, 0, 0, 0, 0};
-  if (memcmp(radioNodeMAC, zeroMac, 6) != 0) {
-    HueMixLinkPacket rstPkt;
-    memset(&rstPkt, 0, sizeof(HueMixLinkPacket));
-    rstPkt.type = PKT_SYS_CMD;
-    WiFi.macAddress(rstPkt.sourceMAC);
-    memcpy(rstPkt.targetMAC, radioNodeMAC, 6);
-    rstPkt.payload.sys.cmd = CMD_FACTORY_RESET;
-    rstPkt.signature = calculateHash(rstPkt.payload.raw, 185, HOME_ID);
-    sendSerialFrame((uint8_t*)&rstPkt, sizeof(HueMixLinkPacket));
-    delay(150);
+  for (int attempt = 0; attempt < 5 && !radioFactoryResetAcked; attempt++) {
+    sendSerialFrame(SERIAL_LOCAL_RESET_FRAME, SERIAL_LOCAL_CMD_LEN);
+    // Also send legacy HOME_ID-signed CMD_FACTORY_RESET once for older Radio firmware compatibility
+    if (attempt == 0 && memcmp(radioNodeMAC, zeroMac, 6) != 0) {
+      HueMixLinkPacket rstPkt;
+      memset(&rstPkt, 0, sizeof(HueMixLinkPacket));
+      rstPkt.type = PKT_SYS_CMD;
+      WiFi.macAddress(rstPkt.sourceMAC);
+      memcpy(rstPkt.targetMAC, radioNodeMAC, 6);
+      rstPkt.payload.sys.cmd = CMD_FACTORY_RESET;
+      rstPkt.signature = calculateHash(rstPkt.payload.raw, 185, HOME_ID);
+      sendSerialFrame((uint8_t*)&rstPkt, sizeof(HueMixLinkPacket));
+    }
+    Serial2.flush();
+    unsigned long waitStart = millis();
+    while (millis() - waitStart < 200 && !radioFactoryResetAcked) {
+      while (Serial2.available()) {
+        parseSerialByte(Serial2.read());
+      }
+      delay(5);
+    }
+  }
+  if (!radioFactoryResetAcked) {
+    Serial.println("[NET] WARNING: No local reset ACK from radio node (older radio firmware or UART busy)");
   }
   // Clear pairing/v2 keys while preserving write-once PIN in NVS namespace "sec"
   sec_device_on_factory_reset(&netSecState);

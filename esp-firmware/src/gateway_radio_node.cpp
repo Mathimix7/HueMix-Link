@@ -142,7 +142,11 @@ uint16_t rxExpectedLen = 0;
 uint8_t rxRawBuffer[MAX_FRAME_BUFFER];
 
 void sendSerialFrame(const uint8_t* data, uint16_t len) {
+#if !IS_SERIAL_GATEWAY
+  if (len != SERIAL_LOCAL_CMD_LEN && (len < V2_OVERHEAD || len > V2_MAX_FRAME_ESP32)) return;
+#else
   if (len < V2_OVERHEAD || len > V2_MAX_FRAME_ESP32) return;
+#endif
   uint8_t hdr[3] = { SERIAL_START, (uint8_t)(len & 0xFF), (uint8_t)((len >> 8) & 0xFF) };
   SERIAL_COM.write(hdr, 3);
   SERIAL_COM.write(data, len);
@@ -1050,6 +1054,28 @@ void handleOtaAbort(HueMixLinkPacket* pkt) {
 
 // --- HANDLE PACKET FROM NET NODE (v1 203 B or v2 39..1470 B) ---
 void handleSerialPacket(uint8_t* data, uint16_t len) {
+#if !IS_SERIAL_GATEWAY
+  // Unconditional local UART factory reset from physically wired net node
+  // (len=8 is strictly below V2_OVERHEAD=38 so UDP can never inject this frame)
+  if (len == SERIAL_LOCAL_CMD_LEN) {
+    if (memcmp(data, SERIAL_LOCAL_RESET_FRAME, SERIAL_LOCAL_CMD_LEN) == 0) {
+      SERIAL_DEBUG.println("[RADIO] Local UART factory reset received from net node!");
+      if (update_handle) {
+        esp_ota_abort(update_handle);
+        update_handle = 0;
+      }
+      sec_device_on_factory_reset(&gwSecState);
+      prefs.remove("hid");
+      prefs.remove("gw");
+      sendSerialFrame(SERIAL_LOCAL_RESET_ACK_FRAME, SERIAL_LOCAL_CMD_LEN);
+      SERIAL_COM.flush();
+      delay(50);
+      ESP.restart();
+    }
+    return;
+  }
+#endif
+
   if (len >= 1) {
     uint8_t pt = data[0];
     if (pt == PKT_OTA_NOTIFY || pt == PKT_OTA_CHUNK || pt == PKT_OTA_CHECKPOINT_REQ ||
@@ -1458,7 +1484,12 @@ void parseSerialByte(uint8_t b) {
     case S_LEN_HI:
       last_serial_activity = millis();
       rxExpectedLen |= ((uint16_t)b << 8);
+#if !IS_SERIAL_GATEWAY
+      if (rxExpectedLen != SERIAL_LOCAL_CMD_LEN &&
+          (rxExpectedLen < V2_OVERHEAD || rxExpectedLen > V2_MAX_FRAME_ESP32)) {
+#else
       if (rxExpectedLen < V2_OVERHEAD || rxExpectedLen > V2_MAX_FRAME_ESP32) {
+#endif
         SERIAL_DEBUG.printf("[RADIO] Invalid serial frame len %u - resync\n", rxExpectedLen);
         rxState = (b == SERIAL_START) ? S_LEN_LO : S_IDLE;
         rxIndex = 0;

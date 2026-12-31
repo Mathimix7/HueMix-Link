@@ -11,6 +11,16 @@
 #define SERIAL_END         0xFD
 #define SERIAL_HANDSHAKE   0x11    
 #define SERIAL_REQ_HANDSHAKE 0x12
+// Local-only UART control frames (len=8, strictly below V2_OVERHEAD=38 so UDP can never inject them)
+#define SERIAL_LOCAL_CMD_LEN        8
+#define SERIAL_LOCAL_FACTORY_RESET  0x13
+#define SERIAL_LOCAL_RESET_ACK      0x14
+static const uint8_t SERIAL_LOCAL_RESET_FRAME[SERIAL_LOCAL_CMD_LEN] = {
+  SERIAL_LOCAL_FACTORY_RESET, 'H', 'M', 'R', 'S', 'T', 0x5A, 0xA5
+};
+static const uint8_t SERIAL_LOCAL_RESET_ACK_FRAME[SERIAL_LOCAL_CMD_LEN] = {
+  SERIAL_LOCAL_RESET_ACK, 'H', 'M', 'A', 'C', 'K', 0xA5, 0x5A
+};
 
 // --- LED TIMING ---
 #define LED_ON_DURATION        150   // LED stays on for 150ms per event

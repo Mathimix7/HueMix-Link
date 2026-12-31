@@ -2721,12 +2721,15 @@ class NetworkServer:
         action = event_data['action']
         battery_mv = event_data.get('battery_mv')
         light_level = event_data.get('light_level')
+        light_lux = event_data.get('light_lux')
+        light_sensor_type = event_data.get('light_sensor_type')
         version = event_data.get('version')
         platform = event_data.get('platform')
         
         action_str = {10: "MOTION_DETECTED", 9: "SYNC"}.get(action, f"UNKNOWN({action})")
         
-        logger.info(f"🏃 Motion sensor {sensor_mac} -> {action_str} (light_level: {light_level})")
+        lux_suffix = f", {light_lux} lx" if light_lux is not None else ""
+        logger.info(f"🏃 Motion sensor {sensor_mac} -> {action_str} (light_level: {light_level}{lux_suffix})")
         
         # Auto-add motion sensor if it doesn't exist
         sensor = device_manager.get_motion_sensor_by_mac(sensor_mac)
@@ -2746,7 +2749,9 @@ class NetworkServer:
                 battery_mv=battery_mv,
                 light_level=light_level,
                 version=version,
-                platform=platform
+                platform=platform,
+                light_lux=light_lux,
+                light_sensor_type=light_sensor_type,
             )
         
         # Update last_motion timestamp
@@ -2845,10 +2850,12 @@ class NetworkServer:
             metrics={
                 'battery_mv': battery_mv,
                 'light_level': light_level,
+                **({'light_lux': light_lux} if light_lux is not None else {}),
             },
             details={
                 'action': action_str,
                 'gateway_radio_mac': gateway_radio_mac,
+                'light_sensor_type': light_sensor_type or 'ldr',
                 'msg_id': pkt_meta.get('msg_id'),
                 'counter': pkt_meta.get('counter'),
                 'payload_hex': pkt_meta.get('payload_hex'),
@@ -2857,7 +2864,10 @@ class NetworkServer:
 
         # Call event handler
         if self._motion_event_handler:
-            self._motion_event_handler(sensor_mac, action, light_level, battery_mv)
+            self._motion_event_handler(
+                sensor_mac, action, light_level, battery_mv,
+                light_lux=light_lux, light_sensor_type=light_sensor_type
+            )
 
     def _handle_door_event(self, sensor_mac: str, payload: bytes, sender_ip: str):
         """Handle door sensor event.
@@ -2875,6 +2885,8 @@ class NetworkServer:
         action = event_data['action']
         battery_mv = event_data.get('battery_mv')
         light_level = event_data.get('light_level')
+        light_lux = event_data.get('light_lux')
+        light_sensor_type = event_data.get('light_sensor_type')
         version = event_data.get('version')
         platform = event_data.get('platform')
         battery_type = event_data.get('battery_type', 'li_ion')
@@ -2885,7 +2897,8 @@ class NetworkServer:
             9: "SYNC"
         }.get(action, f"UNKNOWN({action})")
 
-        logger.info(f"🚪 Door sensor {sensor_mac} -> {action_str} (light_level: {light_level})")
+        lux_suffix = f", {light_lux} lx" if light_lux is not None else ""
+        logger.info(f"🚪 Door sensor {sensor_mac} -> {action_str} (light_level: {light_level}{lux_suffix})")
 
         # Auto-add door sensor if it doesn't exist
         sensor = device_manager.get_door_sensor_by_mac(sensor_mac)
@@ -2911,7 +2924,9 @@ class NetworkServer:
             version=version,
             platform=platform,
             battery_type=battery_type,
-            action=action
+            action=action,
+            light_lux=light_lux,
+            light_sensor_type=light_sensor_type,
         )
 
         # Emit inspector event before invoking automation engine
@@ -2931,10 +2946,12 @@ class NetworkServer:
             metrics={
                 'battery_mv': battery_mv,
                 'light_level': light_level,
+                **({'light_lux': light_lux} if light_lux is not None else {}),
             },
             details={
                 'action': action_str,
                 'gateway_radio_mac': gateway_radio_mac,
+                'light_sensor_type': light_sensor_type or 'ldr',
                 'msg_id': pkt_meta.get('msg_id'),
                 'counter': pkt_meta.get('counter'),
                 'payload_hex': pkt_meta.get('payload_hex'),
@@ -2943,7 +2960,10 @@ class NetworkServer:
 
         # Call event handler
         if self._door_event_handler:
-            self._door_event_handler(sensor_mac, action, light_level, battery_mv)
+            self._door_event_handler(
+                sensor_mac, action, light_level, battery_mv,
+                light_lux=light_lux, light_sensor_type=light_sensor_type
+            )
 
     def _handle_d12_event(self, device_mac: str, payload: bytes, sender_ip: str):
         """Handle D12 dice event.

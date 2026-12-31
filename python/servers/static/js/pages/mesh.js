@@ -651,7 +651,10 @@ function openDrawer(node) {
         if (node.configured !== undefined) rows.push(detailRow('Configured', node.configured ? 'Yes' : 'No', node.configured ? 'fa-circle-check text-green-500' : 'fa-circle-xmark text-gray-400'));
         if (node.type === 'remote' && node.button_count) rows.push(detailRow('Buttons', `${node.button_count}`, 'fa-circle'));
         if (node.type === 'door') rows.push(detailRow('State', node.state || 'Unknown', node.state === 'open' ? 'fa-door-open text-green-500' : 'fa-door-closed'));
-        if (node.type === 'motion' && node.light_level !== undefined && node.light_level !== null) rows.push(detailRow('Light level', `${node.light_level}`, 'fa-sun'));
+        if ((node.type === 'motion' || node.type === 'door') && node.light_level !== undefined && node.light_level !== null) {
+            const luxPart = (node.light_lux !== undefined && node.light_lux !== null) ? ` (${node.light_lux} lx)` : '';
+            rows.push(detailRow('Light level', `${node.light_level}/10${luxPart}`, 'fa-sun'));
+        }
         if (node.type === 'd12' && node.last_face) rows.push(detailRow('Last roll', `Face ${node.last_face}`, 'fa-dice-d20'));
         if (node.battery_percent !== null && node.battery_percent !== undefined) {
             rows.push(detailRow('Battery', `${node.battery_percent}%${node.battery_mv ? ` (${node.battery_mv} mV)` : ''}`, batteryIconClass(node.battery_percent)));

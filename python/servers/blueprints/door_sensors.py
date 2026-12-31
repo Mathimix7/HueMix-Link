@@ -80,6 +80,21 @@ def _normalize_light_sensitivity(raw_value):
     return value
 
 
+def _normalize_light_sensitivity_lux(raw_value):
+    """Validate optional lux threshold value (0-65535 or None)."""
+    if raw_value is None or raw_value == '':
+        return None
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError):
+        raise ValueError('light_sensitivity_lux must be an integer between 0 and 65535')
+
+    if value < 0 or value > 65535:
+        raise ValueError('light_sensitivity_lux must be between 0 and 65535')
+
+    return value
+
+
 def get_door_sensors():
     """Get all door sensors from JSON file."""
     sensors = data_manager.read_json(FILE_DOOR_SENSORS, default=[])
@@ -114,6 +129,8 @@ def get_door_sensor_states():
             'battery_mv': sensor.get('battery_mv'),
             'battery_last_updated': sensor.get('battery_last_updated'),
             'light_level': sensor.get('light_level'),
+            'light_lux': sensor.get('light_lux'),
+            'light_sensor_type': sensor.get('light_sensor_type', 'ldr'),
             'light_last_updated': sensor.get('light_last_updated'),
         }
     return result
@@ -260,6 +277,11 @@ def configure_door_sensor():
 
     try:
         light_sensitivity = _normalize_light_sensitivity(data.get('light_sensitivity', 5))
+        light_sensitivity_lux = (
+            _normalize_light_sensitivity_lux(data.get('light_sensitivity_lux'))
+            if 'light_sensitivity_lux' in data
+            else None
+        )
     except ValueError as exc:
         return jsonify({'success': False, 'error': str(exc)}), 400
 
@@ -272,6 +294,8 @@ def configure_door_sensor():
         'light_sensitivity': light_sensitivity,
         'time_slots': time_slots,
     }
+    if light_sensitivity_lux is not None:
+        config['light_sensitivity_lux'] = light_sensitivity_lux
 
     updated_sensor = save_door_sensor_config(device_id, config)
     if updated_sensor is None:

@@ -80,8 +80,9 @@ enum PacketType {
 #define ACT_DOOR_CLOSED      12
 #define ACT_D12_FACE_UP      13
 
-// --- PLATFORM/BATTERY FLAGS (packed in payload platform byte) ---
+// --- PLATFORM/BATTERY/SENSOR FLAGS (packed in payload platform byte) ---
 #define PLATFORM_FLAG_ESP8266         0x01
+#define PLATFORM_FLAG_LIGHT_VEML7700  0x02
 #define PLATFORM_FLAG_BATTERY_CR123A  0x80
 
 // --- STRUCTURES ---
@@ -115,21 +116,23 @@ typedef struct {
 typedef struct {
   uint8_t action;  // ACT_MOTION_DETECTED
   uint16_t battery_mv;
-  uint8_t light_level;  // LDR sensor reading (0-10)
+  uint8_t light_level;  // Ambient light reading (0-10)
   uint8_t version_major;
   uint8_t version_minor;
   uint8_t version_patch;
-  uint8_t platform;  // 0=ESP32, 1=ESP8266
+  uint8_t platform;  // bit0: ESP8266, bit1: VEML7700 light sensor
+  uint16_t light_lux;  // Calibrated lux (0-65535) when PLATFORM_FLAG_LIGHT_VEML7700 is set
 } Payload_Motion;
 
 typedef struct {
   uint8_t action;  // ACT_DOOR_OPENED / ACT_DOOR_CLOSED
   uint16_t battery_mv;
-  uint8_t light_level;
+  uint8_t light_level;  // Ambient light reading (0-10)
   uint8_t version_major;
   uint8_t version_minor;
   uint8_t version_patch;
-  uint8_t platform;  // 0=ESP32, 1=ESP8266
+  uint8_t platform;  // bit0: ESP8266, bit1: VEML7700, bit7: CR123A
+  uint16_t light_lux;  // Calibrated lux (0-65535) when PLATFORM_FLAG_LIGHT_VEML7700 is set
 } Payload_Door;
 
 typedef struct {

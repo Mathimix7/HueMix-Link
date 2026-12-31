@@ -345,6 +345,8 @@ def get_topology():
                 'version': sensor.get('version'),
                 'platform': sensor.get('platform'),
                 'light_level': sensor.get('light_level'),
+                'light_lux': sensor.get('light_lux'),
+                'light_sensor_type': sensor.get('light_sensor_type', 'ldr'),
                 'enabled': config.get('enabled', True) if config else None,
                 'last_seen': _device_last_seen(sensor.get('last_seen')),
             })
@@ -384,6 +386,9 @@ def get_topology():
                 'battery_last_updated': sensor.get('battery_last_updated'),
                 'version': sensor.get('version'),
                 'platform': sensor.get('platform'),
+                'light_level': sensor.get('light_level'),
+                'light_lux': sensor.get('light_lux'),
+                'light_sensor_type': sensor.get('light_sensor_type', 'ldr'),
                 'state': sensor.get('state', 'unknown'),
                 'last_opened': sensor.get('last_opened'),
                 'last_closed': sensor.get('last_closed'),

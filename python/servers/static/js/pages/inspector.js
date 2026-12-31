@@ -323,7 +323,8 @@ function renderMetricPills(ev) {
         pills.push(`<span class="px-1.5 py-0.5 rounded text-[11px] font-medium bg-lime-50 text-lime-700 border border-lime-200"><i class="fas fa-battery-three-quarters mr-1"></i>${escapeHtml(m.battery_mv)} mV</span>`);
     }
     if (m.light_level !== undefined && m.light_level !== null) {
-        pills.push(`<span class="px-1.5 py-0.5 rounded text-[11px] font-medium bg-yellow-50 text-yellow-700 border border-yellow-200"><i class="fas fa-sun mr-1"></i>${escapeHtml(m.light_level)}</span>`);
+        const luxPart = (m.light_lux !== undefined && m.light_lux !== null) ? ` (${m.light_lux} lx)` : '';
+        pills.push(`<span class="px-1.5 py-0.5 rounded text-[11px] font-medium bg-yellow-50 text-yellow-700 border border-yellow-200"><i class="fas fa-sun mr-1"></i>${escapeHtml(m.light_level)}${escapeHtml(luxPart)}</span>`);
     }
     return pills.join('');
 }
@@ -340,7 +341,7 @@ function renderEventDetailsDrawer(ev) {
         ['Gateway', ev.gateway],
         ['Protocol', ev.protocol ? ev.protocol.toUpperCase() : null],
         ['Battery', m.battery_mv !== undefined && m.battery_mv !== null ? `${m.battery_mv} mV` : null],
-        ['Light Level', m.light_level !== undefined && m.light_level !== null ? String(m.light_level) : null],
+        ['Light Level', m.light_level !== undefined && m.light_level !== null ? `${m.light_level}/10${m.light_lux !== undefined && m.light_lux !== null ? ` (${m.light_lux} lx)` : ''}` : null],
         ['Latency', m.latency_ms !== undefined && m.latency_ms !== null ? `${m.latency_ms} ms` : null],
         ['Trace ID', ev.trace_id],
     ].filter(([, v]) => v);

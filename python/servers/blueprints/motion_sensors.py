@@ -80,6 +80,21 @@ def _normalize_light_sensitivity(raw_value):
     return value
 
 
+def _normalize_light_sensitivity_lux(raw_value):
+    """Validate optional lux threshold value (0-65535 or None)."""
+    if raw_value is None or raw_value == '':
+        return None
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError):
+        raise ValueError('light_sensitivity_lux must be an integer between 0 and 65535')
+
+    if value < 0 or value > 65535:
+        raise ValueError('light_sensitivity_lux must be between 0 and 65535')
+
+    return value
+
+
 motion_sensors_bp = Blueprint('motion_sensors', __name__, url_prefix='/motion-sensors')
 
 
@@ -206,6 +221,10 @@ def configure_motion_sensor():
 
     try:
         config['light_sensitivity'] = _normalize_light_sensitivity(config.get('light_sensitivity', 5))
+        if 'light_sensitivity_lux' in data:
+            lux_threshold = _normalize_light_sensitivity_lux(data.get('light_sensitivity_lux'))
+            if lux_threshold is not None:
+                config['light_sensitivity_lux'] = lux_threshold
         raw_slots = config.get('time_slots', [])
         has_sunset = isinstance(raw_slots, list) and any(
             isinstance(slot, dict) and (slot.get('start_type') or 'fixed').strip().lower() == 'sunset'

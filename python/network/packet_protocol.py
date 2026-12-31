@@ -681,11 +681,12 @@ class PacketDecoder:
                 result['button_count'] = 4  # Default for legacy remotes
         
         elif dev_type == DEV_MOTION and len(payload) >= 6:
-            # Motion sensor: type(1) + RSSI(1) + version(3) + platform(1)
-            major, minor, patch, build = struct.unpack("<BBBB", payload[2:6])
+            # Motion sensor: type(1) + RSSI(1) + version(3) + platform_flags(1)
+            major, minor, patch, platform_byte = struct.unpack("<BBBB", payload[2:6])
             result['version'] = f"{major}.{minor}.{patch}"
             result['rssi'] = MACFormatter.parse_rssi(payload[1])
-            result['platform'] = 'esp8266' if build == 1 else 'esp32'
+            result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
+            result['light_sensor_type'] = 'veml7700' if (platform_byte & 0x02) == 0x02 else 'ldr'
 
         elif dev_type == DEV_DOOR and len(payload) >= 6:
             # Door sensor: type(1) + RSSI(1) + version(3) + platform_flags(1)
@@ -693,6 +694,7 @@ class PacketDecoder:
             result['version'] = f"{major}.{minor}.{patch}"
             result['rssi'] = MACFormatter.parse_rssi(payload[1])
             result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
+            result['light_sensor_type'] = 'veml7700' if (platform_byte & 0x02) == 0x02 else 'ldr'
             result['battery_type'] = 'cr123a' if (platform_byte & 0x80) == 0x80 else 'li_ion'
 
         elif dev_type == DEV_D12 and len(payload) >= 6:
@@ -860,10 +862,14 @@ class PacketDecoder:
                 result['version_patch'] = version_patch
                 result['version'] = f"{version_major}.{version_minor}.{version_patch}"
         
-            # Parse platform (0=ESP32, 1=ESP8266)
+            # Parse platform+flags (bit0: platform, bit1: VEML7700 light sensor)
             if len(payload) >= 8:
                 platform_byte = struct.unpack("<B", payload[7:8])[0]
-                result['platform'] = 'esp8266' if platform_byte == 1 else 'esp32'
+                result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
+                is_veml7700 = (platform_byte & 0x02) == 0x02
+                result['light_sensor_type'] = 'veml7700' if is_veml7700 else 'ldr'
+                if is_veml7700 and len(payload) >= 10:
+                    result['light_lux'] = struct.unpack("<H", payload[8:10])[0]
         
         return result
 
@@ -913,12 +919,16 @@ class PacketDecoder:
                 result['version_patch'] = version_patch
                 result['version'] = f"{version_major}.{version_minor}.{version_patch}"
 
-            # Parse platform+flags (bit0: platform, bit7: CR123A battery type)
+            # Parse platform+flags (bit0: platform, bit1: VEML7700, bit7: CR123A battery type)
             if len(payload) >= 8:
                 platform_byte = struct.unpack("<B", payload[7:8])[0]
                 result['platform'] = 'esp8266' if (platform_byte & 0x01) == 0x01 else 'esp32'
+                is_veml7700 = (platform_byte & 0x02) == 0x02
+                result['light_sensor_type'] = 'veml7700' if is_veml7700 else 'ldr'
                 result['battery_type'] = 'cr123a' if (platform_byte & 0x80) == 0x80 else 'li_ion'
                 result['is_cr123a'] = (platform_byte & 0x80) == 0x80
+                if is_veml7700 and len(payload) >= 10:
+                    result['light_lux'] = struct.unpack("<H", payload[8:10])[0]
 
         return result
 

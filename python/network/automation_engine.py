@@ -1232,7 +1232,60 @@ class AutomationEngine:
             return 10
         return 5
     
-    def handle_motion_event(self, sensor_mac: str, action: int, light_level: Optional[int] = None, battery_mv: Optional[int] = None):
+    @staticmethod
+    def _evaluate_light_threshold(config: Dict, sensor: Dict, light_level: Optional[int],
+                                  light_lux: Optional[int], light_sensor_type: Optional[str]):
+        """Evaluate whether ambient light exceeds the configured threshold.
+
+        Supports future-proof lux mode when a VEML7700 sensor has an explicit
+        `light_sensitivity_lux` configured, otherwise evaluates on the standard
+        0-10 `light_sensitivity` scale.
+
+        Returns:
+            Tuple of (too_bright: bool, summary_str: str, reason_str: str, metrics: dict)
+        """
+        sensor_type = light_sensor_type or sensor.get('light_sensor_type', 'ldr')
+        raw_lux_threshold = config.get('light_sensitivity_lux')
+        if sensor_type == 'veml7700' and light_lux is not None and raw_lux_threshold is not None:
+            try:
+                lux_threshold = max(0, min(65535, int(raw_lux_threshold)))
+            except (TypeError, ValueError):
+                lux_threshold = None
+            if lux_threshold is not None:
+                metrics = {'light_level': light_level, 'light_lux': light_lux}
+                if light_lux > lux_threshold:
+                    return (
+                        True,
+                        f"{light_lux} lx > {lux_threshold} lx",
+                        f"Ambient light {light_lux} lx exceeds lux threshold {lux_threshold} lx",
+                        metrics,
+                    )
+                return False, "", "", metrics
+
+        light_sensitivity = config.get('light_sensitivity', 5)
+        try:
+            light_sensitivity = int(light_sensitivity)
+        except (TypeError, ValueError):
+            light_sensitivity = 5
+        light_sensitivity = max(0, min(10, light_sensitivity))
+
+        metrics = {'light_level': light_level}
+        if light_lux is not None:
+            metrics['light_lux'] = light_lux
+
+        if light_level is not None and light_level > light_sensitivity:
+            lux_note = f" ({light_lux} lx)" if light_lux is not None else ""
+            return (
+                True,
+                f"{light_level} > {light_sensitivity}{lux_note}",
+                f"Ambient light level {light_level}{lux_note} exceeds sensitivity threshold {light_sensitivity}",
+                metrics,
+            )
+        return False, "", "", metrics
+
+    def handle_motion_event(self, sensor_mac: str, action: int, light_level: Optional[int] = None,
+                            battery_mv: Optional[int] = None, light_lux: Optional[int] = None,
+                            light_sensor_type: Optional[str] = None):
         """Handle motion sensor event.
         
         Args:
@@ -1240,6 +1293,8 @@ class AutomationEngine:
             action: 10 for MOTION_DETECTED, 9 for SYNC
             light_level: Ambient light level (0-10)
             battery_mv: Battery voltage in millivolts
+            light_lux: Calibrated lux reading for VEML7700 sensors (optional)
+            light_sensor_type: 'ldr' or 'veml7700' (optional)
         """
         # Only handle actual motion events, not sync
         if action != ACT_MOTION_DETECTED:  # 10 = MOTION_DETECTED
@@ -1342,17 +1397,19 @@ class AutomationEngine:
                     if timer and timer.is_alive():
                         has_active_timer = True
         
-        # Check light sensitivity threshold
-        light_sensitivity = config.get('light_sensitivity', 5)
-        if light_level is not None and light_level > light_sensitivity:
+        # Check light sensitivity threshold (supports optional lux mode or 0-10 scale)
+        too_bright, bright_summary, bright_reason, bright_metrics = self._evaluate_light_threshold(
+            config, sensor, light_level, light_lux, light_sensor_type
+        )
+        if too_bright:
             if has_active_timer:
-                logger.debug(f"Motion sensor {sensor_mac} light level too high ({light_level} > {light_sensitivity}), but restarting existing timer")
+                logger.debug(f"Motion sensor {sensor_mac} light level too high ({bright_summary}), but restarting existing timer")
             else:
-                logger.debug(f"Motion sensor {sensor_mac} light level too high ({light_level} > {light_sensitivity})")
+                logger.debug(f"Motion sensor {sensor_mac} light level too high ({bright_summary})")
                 event_inspector.emit(
                     'automation',
                     'motion_skipped',
-                    f"Motion ignored ({sensor_name}): too bright ({light_level} > {light_sensitivity})",
+                    f"Motion ignored ({sensor_name}): too bright ({bright_summary})",
                     outcome='skipped',
                     device_name=sensor_name,
                     device_mac=sensor_mac,
@@ -1360,8 +1417,8 @@ class AutomationEngine:
                     target_name=target_name,
                     target_id=target_id,
                     target_type=target_type,
-                    metrics={'light_level': light_level},
-                    reason=f"Ambient light level {light_level} exceeds sensitivity threshold {light_sensitivity}",
+                    metrics=bright_metrics,
+                    reason=bright_reason,
                 )
                 return
         
@@ -1529,7 +1586,8 @@ class AutomationEngine:
     # ===== Door Sensor Event Handling =====
 
     def handle_door_event(self, sensor_mac: str, action: int, light_level: Optional[int] = None,
-                          battery_mv: Optional[int] = None):
+                          battery_mv: Optional[int] = None, light_lux: Optional[int] = None,
+                          light_sensor_type: Optional[str] = None):
         """Handle door sensor event and execute configured slot action.
 
         Args:
@@ -1537,6 +1595,8 @@ class AutomationEngine:
             action: ACT_DOOR_OPENED, ACT_DOOR_CLOSED, or ACT_SYNC
             light_level: Ambient light level (0-10)
             battery_mv: Battery voltage in millivolts
+            light_lux: Calibrated lux reading for VEML7700 sensors (optional)
+            light_sensor_type: 'ldr' or 'veml7700' (optional)
         """
         if action not in (ACT_DOOR_OPENED, ACT_DOOR_CLOSED):
             return
@@ -1660,26 +1720,30 @@ class AutomationEngine:
 
         scene_id = current_slot.get(scene_key) if door_action == 'scene' else None
 
-        if door_action == 'scene' and light_level is not None and light_level > light_sensitivity:
-            logger.debug(
-                f"Door sensor {sensor_mac} light level too high "
-                f"({light_level} > {light_sensitivity}), ignoring scene action"
+        if door_action == 'scene':
+            too_bright, bright_summary, bright_reason, bright_metrics = self._evaluate_light_threshold(
+                config, sensor, light_level, light_lux, light_sensor_type
             )
-            event_inspector.emit(
-                'automation',
-                'door_skipped',
-                f"Door {event_name} ({sensor_name}): too bright ({light_level} > {light_sensitivity})",
-                outcome='skipped',
-                device_name=sensor_name,
-                device_mac=sensor_mac,
-                device_type='door',
-                target_name=target_name,
-                target_id=target_id,
-                target_type=target_type,
-                metrics={'light_level': light_level},
-                reason=f"Ambient light level {light_level} exceeds sensitivity threshold {light_sensitivity}",
-            )
-            return
+            if too_bright:
+                logger.debug(
+                    f"Door sensor {sensor_mac} light level too high "
+                    f"({bright_summary}), ignoring scene action"
+                )
+                event_inspector.emit(
+                    'automation',
+                    'door_skipped',
+                    f"Door {event_name} ({sensor_name}): too bright ({bright_summary})",
+                    outcome='skipped',
+                    device_name=sensor_name,
+                    device_mac=sensor_mac,
+                    device_type='door',
+                    target_name=target_name,
+                    target_id=target_id,
+                    target_type=target_type,
+                    metrics=bright_metrics,
+                    reason=bright_reason,
+                )
+                return
 
         if door_action == 'scene' and current_slot.get('do_not_disturb', False):
             group_state = self._get_group_state(target_id, target_type)

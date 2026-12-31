@@ -267,7 +267,10 @@ function getLightDisplay(device) {
     if (device.light_level === undefined || device.light_level === null) {
         return '<span class="text-sm text-gray-400">N/A</span>';
     }
-    return `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10</span>`;
+    const luxSuffix = (device.light_lux !== undefined && device.light_lux !== null)
+        ? ` <span class="text-xs text-gray-400">(${device.light_lux} lx)</span>`
+        : '';
+    return `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10${luxSuffix}</span>`;
 }
 
 function getConfigStatusBadge(config) {

@@ -435,7 +435,8 @@ class DeviceManager:
     
     def update_motion_sensor_tracking(self, sensor_mac: str, gateway_radio_mac: str, rssi: int, 
                                      battery_mv: Optional[int] = None, light_level: Optional[int] = None,
-                                     version: Optional[str] = None, platform: Optional[str] = None):
+                                     version: Optional[str] = None, platform: Optional[str] = None,
+                                     light_lux: Optional[int] = None, light_sensor_type: Optional[str] = None):
         """Update motion sensor tracking information.
         
         Args:
@@ -443,9 +444,11 @@ class DeviceManager:
             gateway_radio_mac: Gateway that received the signal
             rssi: Signal strength
             battery_mv: Battery voltage in millivolts (optional)
-            light_level: LDR light level reading (optional)
+            light_level: Ambient light level reading 0-10 (optional)
             version: Firmware version (optional)
             platform: Platform type 'esp32' or 'esp8266' (optional)
+            light_lux: Calibrated lux reading for VEML7700 sensors (optional)
+            light_sensor_type: 'ldr' or 'veml7700' (optional)
         """
         def update_func(sensors):
             for sensor in sensors:
@@ -464,6 +467,14 @@ class DeviceManager:
                     if light_level is not None:
                         sensor['light_level'] = light_level
                         sensor['light_last_updated'] = datetime.now().isoformat()
+
+                    # Update light sensor hardware type & lux if provided
+                    if light_sensor_type:
+                        sensor['light_sensor_type'] = light_sensor_type
+                        if light_sensor_type == 'ldr':
+                            sensor['light_lux'] = None
+                    if light_lux is not None:
+                        sensor['light_lux'] = light_lux
                     
                     # Update version if provided
                     if version:
@@ -516,6 +527,8 @@ class DeviceManager:
                 'battery_percent': None,
                 'battery_last_updated': None,
                 'light_level': None,
+                'light_lux': None,
+                'light_sensor_type': 'ldr',
                 'light_last_updated': None
             }
             sensors.append(new_sensor)
@@ -554,7 +567,9 @@ class DeviceManager:
                                     battery_mv: Optional[int] = None, light_level: Optional[int] = None,
                                     version: Optional[str] = None, platform: Optional[str] = None,
                                     battery_type: Optional[str] = None,
-                                    action: Optional[int] = None):
+                                    action: Optional[int] = None,
+                                    light_lux: Optional[int] = None,
+                                    light_sensor_type: Optional[str] = None):
         """Update door sensor tracking and state information.
 
         Args:
@@ -562,11 +577,13 @@ class DeviceManager:
             gateway_radio_mac: Gateway that received the signal (optional)
             rssi: Signal strength (optional)
             battery_mv: Battery voltage in millivolts (optional)
-            light_level: LDR light level reading (optional)
+            light_level: Ambient light level reading 0-10 (optional)
             version: Firmware version (optional)
             platform: Platform type 'esp32' or 'esp8266' (optional)
             battery_type: Battery chemistry ('li_ion' or 'cr123a') (optional)
             action: Door action code (ACT_DOOR_OPENED/ACT_DOOR_CLOSED/ACT_SYNC)
+            light_lux: Calibrated lux reading for VEML7700 sensors (optional)
+            light_sensor_type: 'ldr' or 'veml7700' (optional)
         """
         def update_func(sensors):
             now_iso = datetime.now().isoformat()
@@ -607,6 +624,14 @@ class DeviceManager:
                     if light_level is not None:
                         sensor['light_level'] = light_level
                         sensor['light_last_updated'] = now_iso
+
+                    # Update light sensor hardware type & lux if provided
+                    if light_sensor_type:
+                        sensor['light_sensor_type'] = light_sensor_type
+                        if light_sensor_type == 'ldr':
+                            sensor['light_lux'] = None
+                    if light_lux is not None:
+                        sensor['light_lux'] = light_lux
 
                     # Update version if provided
                     if version:
@@ -677,6 +702,8 @@ class DeviceManager:
                 'battery_percent': None,
                 'battery_last_updated': None,
                 'light_level': None,
+                'light_lux': None,
+                'light_sensor_type': 'ldr',
                 'light_last_updated': None
             }
             sensors.append(new_sensor)

@@ -284,7 +284,10 @@ function updateDeviceRow(device) {
     // Update light level cell
     const lightCell = row.children[3];
     if (device.light_level !== undefined && device.light_level !== null) {
-        lightCell.innerHTML = `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10</span>`;
+        const luxSuffix = (device.light_lux !== undefined && device.light_lux !== null)
+            ? ` <span class="text-xs text-gray-400">(${device.light_lux} lx)</span>`
+            : '';
+        lightCell.innerHTML = `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10${luxSuffix}</span>`;
     } else {
         lightCell.innerHTML = '<span class="text-sm text-gray-400">N/A</span>';
     }
@@ -448,7 +451,10 @@ function renderDevicesTable() {
         lightCell.className = 'px-6 py-4 whitespace-nowrap';
         lightCell.dataset.label = 'Light Level';
         if (device.light_level !== undefined && device.light_level !== null) {
-            lightCell.innerHTML = `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10</span>`;
+            const luxSuffix = (device.light_lux !== undefined && device.light_lux !== null)
+                ? ` <span class="text-xs text-gray-400">(${device.light_lux} lx)</span>`
+                : '';
+            lightCell.innerHTML = `<span class="text-sm text-gray-600"><i class="fas fa-sun text-yellow-500 mr-1"></i>${device.light_level}/10${luxSuffix}</span>`;
         } else {
             lightCell.innerHTML = '<span class="text-sm text-gray-400">N/A</span>';
         }

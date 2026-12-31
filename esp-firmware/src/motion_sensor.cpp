@@ -8,6 +8,7 @@
 */
 
 #include "HueMixLink.h"
+#include "light_sensor.h"
 #include "sec_device.h"
 #include <Preferences.h>
 #include <WiFi.h>
@@ -26,6 +27,9 @@
 #define PIN_BATTERY  35   // Battery voltage ADC
 #define PIN_LDR      34   // LDR light sensor (analog input)
 #define PIN_LDR_POWER 33  // LDR power control (HIGH to enable, LOW to save battery)
+#define PIN_I2C_CTRL 17   // I2C P-MOSFET gate (LOW = ON, HIGH = OFF)
+#define PIN_I2C_SDA  21   // I2C SDA (optional VEML7700)
+#define PIN_I2C_SCL  22   // I2C SCL (optional VEML7700)
 
 #define LED_ACTIVE_HIGH HIGH
 
@@ -63,6 +67,8 @@ volatile bool ackReceived = false;
 bool homeSetupDone = false;
 uint16_t battery_mv = 0;
 uint8_t light_level = 0;
+uint16_t light_lux = 0;
+uint8_t light_sensor_type = LIGHT_SENSOR_LDR;
 uint32_t cooldown_seconds = DEFAULT_COOLDOWN_SECONDS;  // Configurable cooldown period
 uint32_t one_time_sleep_seconds = 0;  // One-time sleep override (0 = use normal cooldown)
 
@@ -459,36 +465,14 @@ void getBatteryVoltage() {
   Serial.printf("[BATTERY] Raw ADC: %lu, ADC voltage: %lu mV, Calculated battery: %u mV\n", raw, voltage, battery_mv);
 }
 
-// --- LDR LIGHT SENSOR ---
+// --- AMBIENT LIGHT SENSOR (VEML7700 auto-detect + LDR fallback) ---
 void getLightLevel() {
-  // Ensure attenuation is set for this pin before reading
-  analogSetPinAttenuation(PIN_LDR, ADC_11db);
-  
-  // Power on LDR sensor
-  digitalWrite(PIN_LDR_POWER, HIGH);
-  delay(10);  // Allow sensor to stabilize
-  
-  uint32_t raw = 0;
-  const uint32_t light_min_mv = 150;
-  const uint32_t light_max_mv = 2400;
-
-  for (int i = 0; i < 10; i++) {
-    raw += analogRead(PIN_LDR);
-    delay(5);
-  }
-  raw /= 10;
-
-  uint32_t voltage = esp_adc_cal_raw_to_voltage(raw, &adc_chars_ldr);
-  if (voltage < light_min_mv) voltage = light_min_mv;
-  if (voltage > light_max_mv) voltage = light_max_mv;
-
-  float normalized = (float)(voltage - light_min_mv) / (light_max_mv - light_min_mv);
-  float logScaled = log10(1 + 9 * normalized) / log10(10);
-
-  light_level = 10 - roundf(logScaled * 10.0f);
-  Serial.printf("Voltage: %u mV, LightLevel: %d\n", voltage, light_level);  
-  // Power off LDR sensor to save battery
-  digitalWrite(PIN_LDR_POWER, LOW);}
+  LightReading reading = lightSensorRead(
+      PIN_LDR, PIN_LDR_POWER, PIN_I2C_CTRL, PIN_I2C_SDA, PIN_I2C_SCL, &adc_chars_ldr);
+  light_level = reading.level;
+  light_lux = reading.lux;
+  light_sensor_type = reading.sensor_type;
+}
 
 // --- PACKET SENDING ---
 void sendPacket(uint8_t packetType, uint8_t action) {
@@ -517,11 +501,15 @@ void sendPacket(uint8_t packetType, uint8_t action) {
       pkt.payload.motion.version_patch = 0;
     #endif
 
+    uint8_t platformFlags = 0;
     #if defined(ESP8266)
-      pkt.payload.motion.platform = 1;
-    #else
-      pkt.payload.motion.platform = 0;
+      platformFlags |= PLATFORM_FLAG_ESP8266;
     #endif
+    if (light_sensor_type == LIGHT_SENSOR_VEML7700) {
+      platformFlags |= PLATFORM_FLAG_LIGHT_VEML7700;
+    }
+    pkt.payload.motion.platform = platformFlags;
+    pkt.payload.motion.light_lux = light_lux;
 
     pkt.signature = calculateHash(pkt.payload.raw, 185, HOME_ID);
   } else if (packetType == PKT_HELLO) {
@@ -541,11 +529,14 @@ void sendPacket(uint8_t packetType, uint8_t action) {
       pkt.payload.raw[4] = 0;
     #endif
 
+    uint8_t platformFlags = 0;
     #if defined(ESP8266)
-      pkt.payload.raw[5] = 1;
-    #else
-      pkt.payload.raw[5] = 0;
+      platformFlags |= PLATFORM_FLAG_ESP8266;
     #endif
+    if (lightSensorGetType() == LIGHT_SENSOR_VEML7700) {
+      platformFlags |= PLATFORM_FLAG_LIGHT_VEML7700;
+    }
+    pkt.payload.raw[5] = platformFlags;
 
     if (HOME_ID == 0 || (pairRequested && !sec_device_is_v2(&secState))) {
       sec_device_prepare_unpaired_hello(&secState, pkt.payload.raw, 6);
@@ -960,6 +951,7 @@ void goToSleepWithTimer() {
   Serial.flush();
   
   pinMode(PIN_LED, INPUT);
+  lightSensorPrepareSleep(PIN_LDR_POWER, PIN_I2C_CTRL, PIN_I2C_SDA, PIN_I2C_SCL);
   WiFi.mode(WIFI_OFF);
   btStop();
   
@@ -979,6 +971,7 @@ void goToSleepWithPIR() {
   Serial.flush();
   
   pinMode(PIN_LED, INPUT);
+  lightSensorPrepareSleep(PIN_LDR_POWER, PIN_I2C_CTRL, PIN_I2C_SDA, PIN_I2C_SCL);
   WiFi.mode(WIFI_OFF);
   btStop();
   
@@ -1005,12 +998,7 @@ void setup() {
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, !LED_ACTIVE_HIGH);
   analogRead(PIN_BATTERY);  // Dummy read to initialize ADC
-  analogRead(PIN_LDR);      // Dummy read to initialize ADC
-  
-  // LDR power control - keep OFF to save battery
-  pinMode(PIN_LDR_POWER, OUTPUT);
-  digitalWrite(PIN_LDR_POWER, LOW);
-  
+
   // Initialize ADC (12-bit resolution = 0-4095)
   analogSetWidth(12);
   
@@ -1018,8 +1006,9 @@ void setup() {
   analogSetPinAttenuation(PIN_BATTERY, ADC_2_5db);
   esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_2_5, ADC_WIDTH_BIT_12, 1100, &adc_chars_battery);
 
-  analogSetPinAttenuation(PIN_LDR, ADC_11db);
-  esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_11, ADC_WIDTH_BIT_12, 1100, &adc_chars_ldr);
+  // Initialize ambient light sensor (auto-detects VEML7700 on cold boot, caches in RTC)
+  lightSensorInit(PIN_LDR, PIN_LDR_POWER, PIN_I2C_CTRL, PIN_I2C_SDA, PIN_I2C_SCL, &adc_chars_ldr);
+  light_sensor_type = lightSensorGetType();
   
   getBatteryVoltage();
   Serial.println("[SETUP] ADC initialization complete");

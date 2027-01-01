@@ -153,7 +153,7 @@ def motion_sensors_page():
 @motion_sensors_bp.route('/api/devices', methods=['GET'])
 def get_devices_route():
     """Get all motion sensor devices."""
-    sensors = get_motion_sensors()
+    sensors = sorted(get_motion_sensors(), key=lambda s: (s.get('name') or '').lower())
     return jsonify({"success": True, "devices": sensors})
 
 

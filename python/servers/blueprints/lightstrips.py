@@ -31,7 +31,8 @@ def index():
 def get_lightstrips():
     """Get all lightstrips"""
     try:
-        lightstrips = data_manager.read_json(FILE_LIGHTSTRIPS)
+        lightstrips = data_manager.read_json(FILE_LIGHTSTRIPS, default=[])
+        lightstrips.sort(key=lambda ls: (ls.get('name') or '').lower())
         return jsonify({'success': True, 'lightstrips': lightstrips})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500

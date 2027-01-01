@@ -567,22 +567,14 @@ async function confirmRename() {
         if (data.success) {
             showToast('Success', `Gateway renamed to "${newName}"`, 'success');
 
-            // Update the local array
+            // Update the local array and re-render so alphabetical order stays accurate
             gateways = gateways.map(gw => {
                 if (gw.id === renameGatewayId) {
                     return { ...gw, name: newName };
                 }
                 return gw;
             });
-            
-            // Update just the name in the DOM without re-rendering everything
-            const gatewayCards = document.querySelectorAll('#gateways-container > div');
-            gatewayCards.forEach(card => {
-                const nameElement = card.querySelector('h3');
-                if (nameElement && nameElement.textContent === renameGatewayName) {
-                    nameElement.textContent = newName;
-                }
-            });
+            renderGateways();
             closeRenameModal();
         } else {
             showToast('Error', 'Failed to rename gateway: ' + (data.error || 'Unknown error'), 'error');

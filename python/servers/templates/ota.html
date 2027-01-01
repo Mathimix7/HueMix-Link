@@ -440,21 +440,26 @@ function renderDevicesTable() {
         return;
     }
     
-    // Group gateways by name (Net and Radio nodes share the same name)
+    // Group gateways by name (Net, Radio, and Serial Radio nodes)
+    const isGatewayType = (type) =>
+        type === 'gateway_net' || type === 'gateway_radio' || type === 'gateway_radio_python';
     const gatewayGroups = {};
     const otherDevices = [];
     
     devices.forEach(device => {
-        if (device.type === 'gateway_net' || device.type === 'gateway_radio') {
+        if (isGatewayType(device.type)) {
             const gatewayName = device.name;
             if (!gatewayGroups[gatewayName]) {
-                gatewayGroups[gatewayName] = { net: null, radio: null, name: device.name, online: false };
+                gatewayGroups[gatewayName] = { net: null, radio: null, name: device.name, online: false, isSerial: false };
             }
             if (device.type === 'gateway_net') {
                 gatewayGroups[gatewayName].net = device;
                 if (device.online) gatewayGroups[gatewayName].online = true;
             } else {
                 gatewayGroups[gatewayName].radio = device;
+                if (device.type === 'gateway_radio_python' || device.is_serial) {
+                    gatewayGroups[gatewayName].isSerial = true;
+                }
                 if (device.online) gatewayGroups[gatewayName].online = true;
             }
         } else {
@@ -464,13 +469,14 @@ function renderDevicesTable() {
     
     // Convert gateway groups to array and check for updates
     const gateways = Object.entries(gatewayGroups).map(([name, group]) => {
+        const radioFwKey = group.radio?.type || 'gateway_radio';
         const netHasUpdate = group.net && availableFirmwares['gateway_net'] && 
             compareVersions(availableFirmwares['gateway_net'].version, group.net.version) > 0;
-        const radioHasUpdate = group.radio && availableFirmwares['gateway_radio'] && 
-            compareVersions(availableFirmwares['gateway_radio'].version, group.radio.version) > 0;
-        // Use Net node MAC for identification (WiFi MAC)
+        const radioHasUpdate = group.radio && availableFirmwares[radioFwKey] && 
+            compareVersions(availableFirmwares[radioFwKey].version, group.radio.version) > 0;
+        // Use Net node MAC for identification (WiFi MAC), falling back to Radio MAC (e.g. serial gateways)
         const mac = group.net?.mac_address || group.radio?.mac_address || name;
-        return { ...group, mac, hasUpdate: netHasUpdate || radioHasUpdate };
+        return { ...group, mac, radioFwKey, hasUpdate: netHasUpdate || radioHasUpdate };
     });
     
     // Check updates for other devices
@@ -490,24 +496,46 @@ function renderDevicesTable() {
         device.firmwareKey = firmwareKey; // Store for later use
     });
     
-    // Sort: updates first, then by type
+    // Keep gateways at the top (serial first, then alphabetical by name)
     const sortedGateways = gateways.sort((a, b) => {
-        if (a.hasUpdate !== b.hasUpdate) return b.hasUpdate - a.hasUpdate;
-        return a.name.localeCompare(b.name);
+        if (!!a.isSerial !== !!b.isSerial) return a.isSerial ? -1 : 1;
+        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
     });
-    
+
+    // Order other devices by device type (fixed built-in order, then plugins),
+    // and alphabetically by name within each device type
+    const DEVICE_TYPE_ORDER = [
+        'lightstrip',
+        'button',
+        'remote',
+        'motion_sensor',
+        'door_sensor',
+        'd12_dice',
+    ];
+    const getDeviceTypeRank = (device) => {
+        const idx = DEVICE_TYPE_ORDER.indexOf(device.type);
+        return idx !== -1 ? idx : DEVICE_TYPE_ORDER.length;
+    };
+
     const sortedOthers = otherDevices.sort((a, b) => {
-        if (a.hasUpdate !== b.hasUpdate) return b.hasUpdate - a.hasUpdate;
-        if (a.type !== b.type) return a.type.localeCompare(b.type);
-        return a.name.localeCompare(b.name);
+        const rankDiff = getDeviceTypeRank(a) - getDeviceTypeRank(b);
+        if (rankDiff !== 0) return rankDiff;
+        if (a.type !== b.type) {
+            const labelA = a.plugin_display_name || a.type || '';
+            const labelB = b.plugin_display_name || b.type || '';
+            const typeDiff = labelA.localeCompare(labelB, undefined, { sensitivity: 'base' });
+            if (typeDiff !== 0) return typeDiff;
+        }
+        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
     });
     
     // Render gateways
     let html = sortedGateways.map(gateway => {
+        const radioFwKey = gateway.radioFwKey || 'gateway_radio';
         const netVersion = gateway.net?.version || '--';
         const radioVersion = gateway.radio?.version || '--';
         const netAvailable = availableFirmwares['gateway_net']?.version || '--';
-        const radioAvailable = availableFirmwares['gateway_radio']?.version || '--';
+        const radioAvailable = availableFirmwares[radioFwKey]?.version || '--';
         const netHasUpdate = gateway.net && netAvailable !== '--' && compareVersions(netAvailable, netVersion) > 0;
         const radioHasUpdate = gateway.radio && radioAvailable !== '--' && compareVersions(radioAvailable, radioVersion) > 0;
         const netSession = gateway.net ? activeSessions[gateway.net.mac_address] : null;
@@ -529,7 +557,7 @@ function renderDevicesTable() {
                 </td>
                 <td data-label="Type" class="px-6 py-4">
                     <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
-                        Gateway
+                        ${gateway.isSerial ? 'Gateway (Serial)' : 'Gateway'}
                     </span>
                 </td>
                 <td data-label="Security" class="px-6 py-4">
@@ -540,32 +568,36 @@ function renderDevicesTable() {
                 </td>
                 <td data-label="Current Version" class="px-6 py-4">
                     <div class="flex flex-col space-y-1">
+                        ${gateway.net ? `
                         <div class="flex items-center space-x-2">
                             <span class="text-xs text-gray-500 w-12">Net:</span>
                             <span class="text-sm text-gray-900">${netVersion}</span>
-                        </div>
+                        </div>` : ''}
+                        ${gateway.radio ? `
                         <div class="flex items-center space-x-2">
                             <span class="text-xs text-gray-500 w-12">Radio:</span>
                             <span class="text-sm text-gray-900">${radioVersion}</span>
-                        </div>
+                        </div>` : ''}
                     </div>
                 </td>
                 <td data-label="Available Version" class="px-6 py-4">
                     <div class="flex flex-col space-y-1">
+                        ${gateway.net ? `
                         <div class="flex items-center space-x-2">
                             <span class="text-xs text-gray-500 w-12">Net:</span>
                             <span class="text-sm ${netHasUpdate ? 'text-orange-600 font-semibold' : 'text-gray-500'}">${netAvailable}</span>
                             ${netBlockedByRadio ? '<i class="fas fa-lock text-xs text-gray-400" title="Update or queue Radio first"></i>' : ''}
-                        </div>
+                        </div>` : ''}
+                        ${gateway.radio ? `
                         <div class="flex items-center space-x-2">
                             <span class="text-xs text-gray-500 w-12">Radio:</span>
                             <span class="text-sm ${radioHasUpdate ? 'text-orange-600 font-semibold' : 'text-gray-500'}">${radioAvailable}</span>
-                        </div>
+                        </div>` : ''}
                     </div>
                 </td>
                 <td data-label="Actions" class="px-6 py-4">
                     <div class="flex flex-col space-y-1">
-                        ${netSession ? renderSessionButton(gateway.net.mac_address, 'gateway_net', netSession, true) : netBlockedByRadio ? `
+                        ${gateway.net ? (netSession ? renderSessionButton(gateway.net.mac_address, 'gateway_net', netSession, true) : netBlockedByRadio ? `
                             <button disabled title="Update or queue Radio node first"
                                     class="bg-gray-400 cursor-not-allowed text-white px-4 py-1 rounded text-xs flex items-center justify-center gap-1">
                                 <i class="fas fa-lock text-xs"></i> Update
@@ -577,15 +609,15 @@ function renderDevicesTable() {
                             </button>
                         ` : `
                             <span class="text-gray-400 text-xs">Up to date</span>
-                        `}
-                        ${radioSession ? renderSessionButton(gateway.radio.mac_address, 'gateway_radio', radioSession, true) : radioHasUpdate ? `
-                            <button onclick="startUpdate('${gateway.radio.mac_address}', 'gateway_radio', 'gateway_radio')" 
+                        `) : ''}
+                        ${gateway.radio ? (radioSession ? renderSessionButton(gateway.radio.mac_address, radioFwKey, radioSession, true) : radioHasUpdate ? `
+                            <button onclick="startUpdate('${gateway.radio.mac_address}', '${radioFwKey}', '${radioFwKey}')" 
                                     class="bg-orange-600 hover:bg-orange-700 text-white px-4 py-1 rounded text-xs transition">
                                 Update
                             </button>
                         ` : `
                             <span class="text-gray-400 text-xs">Up to date</span>
-                        `}
+                        `) : ''}
                     </div>
                 </td>
             </tr>
@@ -683,16 +715,17 @@ function collectUpdatableTargets(sortedGateways, sortedOthers) {
     const targets = [];
     // Gateways: always queue Radio before Net
     sortedGateways.forEach(gw => {
-        if (gw.radio && availableFirmwares['gateway_radio'] &&
-            compareVersions(availableFirmwares['gateway_radio'].version, gw.radio.version) > 0 &&
+        const radioFwKey = gw.radio?.type || 'gateway_radio';
+        if (gw.radio && availableFirmwares[radioFwKey] &&
+            compareVersions(availableFirmwares[radioFwKey].version, gw.radio.version) > 0 &&
             !activeSessions[gw.radio.mac_address]) {
-            targets.push({ mac: gw.radio.mac_address, deviceType: 'gateway_radio', firmwareKey: 'gateway_radio' });
+            targets.push({ mac: gw.radio.mac_address, deviceType: radioFwKey, firmwareKey: radioFwKey });
         }
         if (gw.net && availableFirmwares['gateway_net'] &&
             compareVersions(availableFirmwares['gateway_net'].version, gw.net.version) > 0 &&
             !activeSessions[gw.net.mac_address]) {
-            const radioNeedsUpdate = gw.radio && availableFirmwares['gateway_radio'] &&
-                compareVersions(availableFirmwares['gateway_radio'].version, gw.radio.version) > 0 &&
+            const radioNeedsUpdate = gw.radio && availableFirmwares[radioFwKey] &&
+                compareVersions(availableFirmwares[radioFwKey].version, gw.radio.version) > 0 &&
                 !activeSessions[gw.radio.mac_address];
             targets.push({
                 mac: gw.net.mac_address,
@@ -720,7 +753,7 @@ async function queueAllUpdates() {
         const gatewayGroups = {};
         const otherDevices = [];
         devices.forEach(device => {
-            if (device.type === 'gateway_net' || device.type === 'gateway_radio') {
+            if (device.type === 'gateway_net' || device.type === 'gateway_radio' || device.type === 'gateway_radio_python') {
                 const name = device.name;
                 if (!gatewayGroups[name]) gatewayGroups[name] = { net: null, radio: null, name };
                 if (device.type === 'gateway_net') gatewayGroups[name].net = device;

@@ -312,6 +312,10 @@ function matchesFilters(node) {
 /* Topology map                                                         */
 /* ------------------------------------------------------------------ */
 
+function compareByLabel(a, b) {
+    return (a.label || '').localeCompare(b.label || '', undefined, { sensitivity: 'base' });
+}
+
 function renderMap() {
     if (!meshData) return;
     const canvas = document.getElementById('map-canvas');
@@ -319,7 +323,7 @@ function renderMap() {
         .sort((a, b) => {
             if (!!a.is_serial !== !!b.is_serial) return a.is_serial ? -1 : 1;
             if (a.online !== b.online) return a.online ? -1 : 1;
-            return (a.label || '').localeCompare(b.label || '');
+            return compareByLabel(a, b);
         });
 
     if (gateways.length === 0) {
@@ -346,7 +350,7 @@ function renderMap() {
 
     // Device ring positions per gateway
     gateways.forEach(gw => {
-        const devices = meshData.nodes.filter(n => n.gateway === gw.id);
+        const devices = meshData.nodes.filter(n => n.gateway === gw.id).sort(compareByLabel);
         const radius = ringRadiusFor(gw);
         devices.forEach((dev, i) => {
             const angle = devices.length === 1 ? Math.PI / 2 : (Math.PI * (15 + 150 * i / (devices.length - 1))) / 180;
@@ -357,7 +361,7 @@ function renderMap() {
     });
 
     // Unassigned devices in a bottom band
-    const band = meshData.nodes.filter(n => n.type !== 'gateway' && !positions[n.id]);
+    const band = meshData.nodes.filter(n => n.type !== 'gateway' && !positions[n.id]).sort(compareByLabel);
     const hasBand = band.length > 0;
     const bandY = gwY + maxRadius + 90;
 
@@ -441,7 +445,7 @@ function renderList() {
         .sort((a, b) => {
             if (!!a.is_serial !== !!b.is_serial) return a.is_serial ? -1 : 1;
             if (a.online !== b.online) return a.online ? -1 : 1;
-            return (a.label || '').localeCompare(b.label || '');
+            return compareByLabel(a, b);
         });
 
     const cards = [];
@@ -484,7 +488,7 @@ function createGatewayCard(gateway, devices) {
                     </h4>
                 </div>
                 <div class="space-y-2">
-                    ${devices.filter(d => d.type === t).map(d => createDeviceRow(d)).join('')}
+                    ${devices.filter(d => d.type === t).sort(compareByLabel).map(d => createDeviceRow(d)).join('')}
                 </div>
             </div>
         `).join('');
@@ -546,7 +550,7 @@ function createMiscCard(title, icon, iconColor, iconBg, devices) {
             </div>
             <div class="px-4 sm:px-6 pb-4 sm:pb-6">
                 <div class="space-y-2">
-                    ${devices.map(d => createDeviceRow(d)).join('')}
+                    ${[...devices].sort(compareByLabel).map(d => createDeviceRow(d)).join('')}
                 </div>
             </div>
         </div>
@@ -790,7 +794,7 @@ function findBestGateway(lightId) {
 
 function optimizeAllLights() {
     if (optimizing) return;
-    const lights = meshData.nodes.filter(n => n.type === 'light');
+    const lights = meshData.nodes.filter(n => n.type === 'light').sort(compareByLabel);
     if (lights.length === 0) {
         showToast('No Lights', 'No lights found to optimize', 'warning');
         return;

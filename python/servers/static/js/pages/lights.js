@@ -45,8 +45,10 @@ function displayLights(lights) {
         lightsByRoom[roomName].push(light);
     });
     
-    // Sort room names
-    const sortedRoomNames = Object.keys(lightsByRoom).sort();
+    // Sort room names (case-insensitive)
+    const sortedRoomNames = Object.keys(lightsByRoom).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' })
+    );
     
     // Create sections for each room
     sortedRoomNames.forEach(roomName => {

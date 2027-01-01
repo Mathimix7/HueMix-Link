@@ -173,7 +173,7 @@ def door_sensors_page():
 @door_sensors_bp.route('/api/devices', methods=['GET'])
 def get_devices_route():
     """Get all door sensor devices."""
-    sensors = get_door_sensors()
+    sensors = sorted(get_door_sensors(), key=lambda s: (s.get('name') or '').lower())
     return jsonify({'success': True, 'devices': sensors})
 
 

@@ -97,8 +97,6 @@ def _build_group_overview(group_id, group_state, lights, group_type='room'):
         if light_is_on:
             on_count += 1
             total_brightness += light_brightness
-            if color_hex:
-                colors.append(color_hex)
 
         group_lights.append({
             'id': light_id,
@@ -109,6 +107,10 @@ def _build_group_overview(group_id, group_state, lights, group_type='room'):
             'color_name': color_name,
             'color_mode': color_mode
         })
+
+    # Sort lights alphabetically by name (case-insensitive)
+    group_lights.sort(key=lambda x: (x.get('name') or '').lower())
+    colors = [l['color_hex'] for l in group_lights if l['is_on'] and l['color_hex']]
 
     # Calculate average brightness
     avg_brightness = round(total_brightness / on_count, 1) if on_count > 0 else 0
@@ -159,15 +161,15 @@ def get_rooms_overview_data():
             _build_group_overview(room_id, room_state, lights, 'room')
             for room_id, room_state in rooms.items()
         ]
-        # Sort by room name
-        overview_data.sort(key=lambda x: x['name'])
+        # Sort by room name (case-insensitive)
+        overview_data.sort(key=lambda x: (x.get('name') or '').lower())
 
         zone_data = [
             _build_group_overview(zone_id, zone_state, lights, 'zone')
             for zone_id, zone_state in zones.items()
         ]
-        # Sort by zone name
-        zone_data.sort(key=lambda x: x['name'])
+        # Sort by zone name (case-insensitive)
+        zone_data.sort(key=lambda x: (x.get('name') or '').lower())
 
         return jsonify({
             'success': True,

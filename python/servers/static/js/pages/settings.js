@@ -212,6 +212,10 @@ let securityReadiness = {
             if (!query) return true;
             const haystack = `${entry.name || ''} ${entry.mac || ''} ${entry.pin || ''}`.toLowerCase();
             return haystack.includes(query);
+        }).sort((a, b) => {
+            const nameDiff = (a.name || a.mac || '').localeCompare(b.name || b.mac || '', undefined, { sensitivity: 'base' });
+            if (nameDiff !== 0) return nameDiff;
+            return (a.mac || '').localeCompare(b.mac || '', undefined, { sensitivity: 'base' });
         });
 
         if (filtered.length === 0) {

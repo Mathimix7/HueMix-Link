@@ -116,7 +116,7 @@ def d12_page():
 @d12_bp.route('/api/devices', methods=['GET'])
 def get_devices_route():
     """Get all D12 dice."""
-    devices = get_d12_devices()
+    devices = sorted(get_d12_devices(), key=lambda d: (d.get('name') or '').lower())
     return jsonify({'success': True, 'devices': devices})
 
 

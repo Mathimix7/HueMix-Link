@@ -242,7 +242,10 @@ def get_topology():
             })
 
         # --- Lights --------------------------------------------------------
-        lightstrips = data_manager.read_json(FILE_LIGHTSTRIPS, default=[])
+        lightstrips = sorted(
+            data_manager.read_json(FILE_LIGHTSTRIPS, default=[]),
+            key=lambda s: (s.get('name') or '').lower(),
+        )
         light_rssi_map = _get_light_rssi_map(lightstrips)
         for strip in lightstrips:
             light_mac = strip.get('mac_address')
@@ -277,7 +280,10 @@ def get_topology():
                 })
 
         # --- Buttons & remotes ----------------------------------------------
-        buttons = data_manager.read_json(FILE_BUTTONS, default=[])
+        buttons = sorted(
+            data_manager.read_json(FILE_BUTTONS, default=[]),
+            key=lambda b: (b.get('name') or '').lower(),
+        )
         for button in buttons:
             button_mac = button.get('mac_address')
             if not button_mac:
@@ -319,7 +325,10 @@ def get_topology():
                 })
 
         # --- Motion sensors ---------------------------------------------------
-        motion_sensors = data_manager.read_json(FILE_MOTION_SENSORS, default=[])
+        motion_sensors = sorted(
+            data_manager.read_json(FILE_MOTION_SENSORS, default=[]),
+            key=lambda m: (m.get('name') or '').lower(),
+        )
         for sensor in motion_sensors:
             sensor_mac = sensor.get('mac_address')
             if not sensor_mac:
@@ -361,7 +370,10 @@ def get_topology():
                 })
 
         # --- Door sensors ------------------------------------------------------
-        door_sensors = data_manager.read_json(FILE_DOOR_SENSORS, default=[])
+        door_sensors = sorted(
+            data_manager.read_json(FILE_DOOR_SENSORS, default=[]),
+            key=lambda d: (d.get('name') or '').lower(),
+        )
         for sensor in door_sensors:
             sensor_mac = sensor.get('mac_address')
             if not sensor_mac:
@@ -405,7 +417,10 @@ def get_topology():
                 })
 
         # --- D12 dice ----------------------------------------------------------
-        d12_devices = data_manager.read_json(FILE_D12_DEVICES, default=[])
+        d12_devices = sorted(
+            data_manager.read_json(FILE_D12_DEVICES, default=[]),
+            key=lambda x: (x.get('name') or '').lower(),
+        )
         for dice in d12_devices:
             dice_mac = dice.get('mac_address')
             if not dice_mac:

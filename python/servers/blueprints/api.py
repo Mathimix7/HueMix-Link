@@ -86,6 +86,7 @@ def get_rooms():
                 for scene in all_scenes
                 if scene.get("group", {}).get("rid") == room_id
             ]
+            room_scenes.sort(key=lambda x: (x.get('name') or '').lower())
             
             rooms.append({
                 "id": room_id,
@@ -137,6 +138,7 @@ def get_room_scenes(room_id):
             for scene in all_scenes
             if scene.get("group", {}).get("rid") == room_id
         ]
+        room_scenes.sort(key=lambda x: (x.get('name') or '').lower())
         
         return jsonify({"success": True, "scenes": room_scenes})
     
@@ -189,6 +191,7 @@ def get_groups():
                     for scene in all_scenes
                     if scene.get("group", {}).get("rid") == group_id
                 ]
+                group_scenes.sort(key=lambda x: (x.get('name') or '').lower())
                 
                 groups.append({
                     "id": group_id,
@@ -241,6 +244,7 @@ def get_group_scenes(group_id):
             for scene in all_scenes
             if scene.get("group", {}).get("rid") == group_id
         ]
+        group_scenes.sort(key=lambda x: (x.get('name') or '').lower())
         
         return jsonify({"success": True, "scenes": group_scenes})
     
@@ -399,6 +403,7 @@ def get_room_detail(room_id):
                             'on': light.get('on', {}).get('on', False),
                             'brightness': light.get('dimming', {}).get('brightness')
                         })
+        lights.sort(key=lambda x: (x.get('name') or '').lower())
         
         # Get room on/off status
         is_on = False
@@ -417,6 +422,7 @@ def get_room_detail(room_id):
             for scene in all_scenes
             if scene.get("group", {}).get("rid") == room_id
         ]
+        room_scenes.sort(key=lambda x: (x.get('name') or '').lower())
         
         return jsonify({
             "success": True,
@@ -910,6 +916,7 @@ def list_security_pins():
                 "active": is_active,
                 "name": active_names.get(mac_up) or entry.get("last_name") or entry["mac"],
             })
+        pins.sort(key=lambda p: ((p.get("name") or "").lower(), (p.get("mac") or "").lower()))
         return jsonify({"success": True, "pins": pins})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500

@@ -108,7 +108,7 @@ def buttons_page():
 @buttons_bp.route('/api/devices', methods=['GET'])
 def get_devices_route():
     """Get all devices."""
-    buttons = get_buttons()
+    buttons = sorted(get_buttons(), key=lambda b: (b.get('name') or '').lower())
     return jsonify({"success": True, "devices": buttons})
 
 

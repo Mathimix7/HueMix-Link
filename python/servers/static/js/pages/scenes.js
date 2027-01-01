@@ -36,8 +36,10 @@ function displayScenes(scenes) {
         scenesByRoom[roomName].push(scene);
     });
     
-    // Sort room names
-    const sortedRoomNames = Object.keys(scenesByRoom).sort();
+    // Sort room names (case-insensitive)
+    const sortedRoomNames = Object.keys(scenesByRoom).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' })
+    );
     
     // Create sections for each room
     sortedRoomNames.forEach(roomName => {

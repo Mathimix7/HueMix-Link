@@ -684,6 +684,42 @@ void abortOta(const char* reason) {
   received_bytes = 0;
 }
 
+// Non-blocking OTA ESP-NOW TX pacing & 1-shot MAC retry (v1 & v2 compatible, zero protocol change).
+// Prevents back-to-back UART bursts from overflowing the ESP-NOW TX queue and recovers
+// automatically when an end device misses a frame while stalled in esp_ota_write().
+static uint8_t otaRetryBuf[V2_MAX_FRAME_ESP32];
+static uint16_t otaRetryLen = 0;
+static uint8_t otaRetryTargetMac[6] = {0};
+static bool otaRetryAllowed = false;
+static volatile bool otaTxInFlight = false;
+static volatile bool otaRetryPending = false;
+static uint8_t otaRetryCount = 0;
+static volatile unsigned long otaTxStartMs = 0;
+static volatile unsigned long otaRetryAtMs = 0;
+
+static void sendEspNowOta(const uint8_t* mac, const uint8_t* data, uint16_t len, bool allowRetry) {
+  ensureEspNowPeer(mac);
+  if (len <= sizeof(otaRetryBuf)) {
+    memcpy(otaRetryBuf, data, len);
+    otaRetryLen = len;
+    memcpy(otaRetryTargetMac, mac, 6);
+    otaRetryAllowed = allowRetry;
+    otaRetryCount = 0;
+    otaRetryPending = false;
+    otaTxInFlight = true;
+    otaTxStartMs = millis();
+  }
+  esp_err_t err = esp_now_send(mac, data, len);
+  if (err == ESP_ERR_ESPNOW_NO_MEM) {
+    delay(5);
+    err = esp_now_send(mac, data, len);
+  }
+  if (err != ESP_OK) {
+    otaTxInFlight = false;
+    SERIAL_DEBUG.printf("[RADIO] ESP-NOW OTA send err=%d (len=%u)\n", (int)err, (unsigned)len);
+  }
+}
+
 void handleOtaNotify(HueMixLinkPacket* pkt) {
   // Check if this is for us (our WiFi STA MAC)
   uint8_t myMac[6];
@@ -832,8 +868,7 @@ void handleOtaChunk(HueMixLinkPacket* pkt) {
   
   if (memcmp(pkt->targetMAC, myMac, 6) != 0) {
     // Not for us, forward via ESP-NOW
-    ensureEspNowPeer(pkt->targetMAC);
-    esp_now_send(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket));
+    sendEspNowOta(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket), true);
     return;
   }
     
@@ -897,8 +932,7 @@ void handleOtaCheckpointReq(HueMixLinkPacket* pkt) {
   
   if (memcmp(pkt->targetMAC, myMac, 6) != 0) {
     // Not for us, forward via ESP-NOW
-    ensureEspNowPeer(pkt->targetMAC);
-    esp_now_send(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket));
+    sendEspNowOta(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket), true);
     return;
   }
   
@@ -936,8 +970,7 @@ void handleOtaComplete(HueMixLinkPacket* pkt) {
   
   if (memcmp(pkt->targetMAC, myMac, 6) != 0) {
     // Not for us, forward via ESP-NOW
-    ensureEspNowPeer(pkt->targetMAC);
-    esp_now_send(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket));
+    sendEspNowOta(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket), true);
     return;
   }
   
@@ -1034,8 +1067,7 @@ void handleOtaAbort(HueMixLinkPacket* pkt) {
   
   if (memcmp(pkt->targetMAC, myMac, 6) != 0) {
     // Not for us, forward via ESP-NOW
-    ensureEspNowPeer(pkt->targetMAC);
-    esp_now_send(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket));
+    sendEspNowOta(pkt->targetMAC, (uint8_t*)pkt, sizeof(HueMixLinkPacket), true);
     return;
   }
   
@@ -1225,18 +1257,22 @@ void handleSerialPacket(uint8_t* data, uint16_t len) {
     }
 
     // Relay v2 frame verbatim over ESP-NOW to targetMAC
-    ensureEspNowPeer(hdr.targetMAC);
     // Skip per-packet delivery reports for OTA and ping packets (matching v1 behavior;
     // OTA uses checkpoint ACKs so per-chunk delivery reports waste UART/counter/logs).
-    bool trackDelivery = (
-      hdr.type != PKT_OTA_NOTIFY &&
-      hdr.type != PKT_OTA_CHUNK &&
-      hdr.type != PKT_OTA_CHECKPOINT_REQ &&
-      hdr.type != PKT_OTA_COMPLETE &&
-      hdr.type != PKT_OTA_ABORT &&
-      hdr.type != PKT_PING_DEVICE
+    bool isOtaRelay = (
+      hdr.type == PKT_OTA_NOTIFY ||
+      hdr.type == PKT_OTA_CHUNK ||
+      hdr.type == PKT_OTA_CHECKPOINT_REQ ||
+      hdr.type == PKT_OTA_COMPLETE ||
+      hdr.type == PKT_OTA_ABORT
     );
-    if (trackDelivery) {
+    if (isOtaRelay) {
+      bool allowRetry = (hdr.type == PKT_OTA_CHUNK || hdr.type == PKT_OTA_CHECKPOINT_REQ);
+      sendEspNowOta(hdr.targetMAC, data, len, allowRetry);
+      return;
+    }
+    ensureEspNowPeer(hdr.targetMAC);
+    if (hdr.type != PKT_PING_DEVICE) {
       lastMsgID = hdr.msgID;
       memcpy(lastTargetMAC, hdr.targetMAC, 6);
       waitingForDelivery = true;
@@ -1524,7 +1560,16 @@ void parseSerialByte(uint8_t b) {
   }
 }
 
-void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
+void OnDataSent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status) {
+  const uint8_t *mac_addr = (tx_info != nullptr) ? tx_info->des_addr : nullptr;
+  if (otaTxInFlight && mac_addr != nullptr && memcmp(mac_addr, otaRetryTargetMac, 6) == 0) {
+    otaTxInFlight = false;
+    if (status != ESP_NOW_SEND_SUCCESS && otaRetryAllowed && otaRetryCount < 1) {
+      otaRetryPending = true;
+      otaRetryAtMs = millis() + 15;
+    }
+    return;
+  }
   if (waitingForDelivery && !pendingDeliveryRpt) {
     pendingDeliveryPayload.originalMsgID = lastMsgID;
     pendingDeliveryPayload.success = (status == ESP_NOW_SEND_SUCCESS);
@@ -1580,6 +1625,7 @@ void setup() {
   #endif
 
   WiFi.mode(WIFI_STA); 
+  WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
   if (esp_now_init() != ESP_OK) ESP.restart();
   uint32_t espnow_ver = 0;
@@ -1602,7 +1648,7 @@ void setup() {
   handshake_request_received = false;
 
   for(int i=0; i<5; i++) { sendSerialHandshake(); delay(100); }
-  esp_now_register_send_cb((esp_now_send_cb_t)OnDataSent);
+  esp_now_register_send_cb(OnDataSent);
   esp_now_register_recv_cb(OnDataRecv);
   
   // Load saved gateways from NVS, or initialize with self
@@ -1745,10 +1791,26 @@ void loop() {
     waitingForDelivery = false;
   }
 
-  if (!waitingForDelivery) {
+  // Safety watchdog on OTA ESP-NOW TX in-flight state so a missed callback can never stall UART RX
+  if (otaTxInFlight && (millis() - otaTxStartMs) > 250) {
+    otaTxInFlight = false;
+    otaRetryPending = false;
+  }
+  if (otaRetryPending && !otaTxInFlight && (long)(millis() - otaRetryAtMs) >= 0) {
+    otaRetryPending = false;
+    otaRetryCount++;
+    otaTxInFlight = true;
+    otaTxStartMs = millis();
+    esp_err_t err = esp_now_send(otaRetryTargetMac, otaRetryBuf, otaRetryLen);
+    if (err != ESP_OK) {
+      otaTxInFlight = false;
+    }
+  }
+
+  if (!waitingForDelivery && !otaTxInFlight && !otaRetryPending) {
     while (SERIAL_COM.available() > 0) {
       parseSerialByte(SERIAL_COM.read());
-      if (waitingForDelivery) break;
+      if (waitingForDelivery || otaTxInFlight || otaRetryPending) break;
     }
   }
 

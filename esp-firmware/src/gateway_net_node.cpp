@@ -85,6 +85,12 @@ uint8_t expected_sha256[32];
 mbedtls_sha256_context sha256_ctx;
 unsigned long last_ota_activity = 0;  
 
+// Sized to hold a full 10-chunk v2 batch (10 * 1024 B = 10,240 B) in RAM so
+// esp_ota_write() only runs at checkpoints when UDP is idle (no mid-batch flash stalls).
+#define OTA_ACCUMULATOR_SIZE 11264
+uint8_t otaAccumulator[OTA_ACCUMULATOR_SIZE];
+uint16_t otaAccumulatorIndex = 0;
+
 // --- SERIAL STATE MACHINE (length-prefixed: 0xFE | len_lo | len_hi | payload | 0xFD) ---
 enum SerialState { S_IDLE, S_LEN_LO, S_LEN_HI, S_READING, S_FOOTER };
 SerialState rxState = S_IDLE;
@@ -98,7 +104,6 @@ void sendSerialFrame(const uint8_t* data, uint16_t len) {
   Serial2.write(hdr, 3);
   Serial2.write(data, len);
   Serial2.write(SERIAL_END);
-  Serial2.flush();
 }
 
 void tickWifiLed() { digitalWrite(PIN_LED_WIFI, !digitalRead(PIN_LED_WIFI)); }
@@ -286,6 +291,7 @@ void abortOta(const char* reason) {
   otaState = OTA_IDLE;
   expected_chunk_index = 0;
   received_bytes = 0;
+  otaAccumulatorIndex = 0;
 }
 
 void handleOtaNotify(HueMixLinkPacket* pkt) {
@@ -345,6 +351,7 @@ void handleOtaNotify(HueMixLinkPacket* pkt) {
   otaState = OTA_RECEIVING;
   expected_chunk_index = 0;
   received_bytes = 0;
+  otaAccumulatorIndex = 0;
   
   // Start DATA LED breathing during OTA
   startDataLedBreathing();
@@ -397,11 +404,30 @@ void handleOtaChunkRaw(uint16_t chunk_idx, const uint8_t* chunk_data, uint16_t d
     Serial.printf("[OTA] Ignoring out-of-order chunk %d (expecting %d)\n", chunk_idx, expected_chunk_index);
     return;
   }
-  esp_err_t err = esp_ota_write(update_handle, chunk_data, data_len);
-  if (err != ESP_OK) {
-    Serial.printf("[OTA] Write failed at chunk %d: %d\n", chunk_idx, err);
-    abortOta("Write failed");
-    return;
+  if (otaAccumulatorIndex + data_len <= sizeof(otaAccumulator)) {
+    memcpy(&otaAccumulator[otaAccumulatorIndex], chunk_data, data_len);
+    otaAccumulatorIndex += data_len;
+  } else {
+    if (otaAccumulatorIndex > 0) {
+      esp_err_t err = esp_ota_write(update_handle, otaAccumulator, otaAccumulatorIndex);
+      if (err != ESP_OK) {
+        Serial.printf("[OTA] Write failed at chunk %d: %d\n", chunk_idx, err);
+        abortOta("Write failed");
+        return;
+      }
+      otaAccumulatorIndex = 0;
+    }
+    if (data_len <= sizeof(otaAccumulator)) {
+      memcpy(&otaAccumulator[0], chunk_data, data_len);
+      otaAccumulatorIndex = data_len;
+    } else {
+      esp_err_t err = esp_ota_write(update_handle, chunk_data, data_len);
+      if (err != ESP_OK) {
+        Serial.printf("[OTA] Write failed at chunk %d: %d\n", chunk_idx, err);
+        abortOta("Write failed");
+        return;
+      }
+    }
   }
   mbedtls_sha256_update(&sha256_ctx, chunk_data, data_len);
   received_bytes += data_len;
@@ -506,6 +532,16 @@ void handleOtaComplete(HueMixLinkPacket* pkt) {
   if (otaState != OTA_RECEIVING) {
     Serial.printf("[OTA] COMPLETE rejected: wrong state (got %d)\n", otaState);
     return;
+  }
+
+  if (otaAccumulatorIndex > 0) {
+    Serial.printf("[OTA] Flushing final %d bytes\n", otaAccumulatorIndex);
+    esp_err_t err = esp_ota_write(update_handle, otaAccumulator, otaAccumulatorIndex);
+    if (err != ESP_OK) {
+      abortOta("Final flush failed");
+      return;
+    }
+    otaAccumulatorIndex = 0;
   }
   
   // Send final checkpoint ACK to confirm all chunks received
@@ -614,6 +650,15 @@ void handleOtaCheckpointReq(HueMixLinkPacket* pkt) {
   
   if (otaState != OTA_RECEIVING) {
     return;
+  }
+
+  if (otaAccumulatorIndex > 0) {
+    esp_err_t err = esp_ota_write(update_handle, otaAccumulator, otaAccumulatorIndex);
+    if (err != ESP_OK) {
+      abortOta("Flash write failed at checkpoint");
+      return;
+    }
+    otaAccumulatorIndex = 0;
   }
   
   // Respond with last successfully received chunk (expected_chunk_index - 1)
@@ -836,6 +881,7 @@ void setup() {
     String s = prefs.getString("srv_ip"); s.toCharArray(server_ip, 40); server_port = prefs.getInt("srv_port");
   }
 
+  WiFi.setSleep(false);  // Disable modem sleep so AP doesn't buffer/burst UDP packets during OTA
   udp.begin(local_port);
   setWifiLedState(1);
   Serial.println("\n--- OPERATIONAL ---");
@@ -910,6 +956,7 @@ void loop() {
     lastWiFiStatus = currentWiFiStatus;
     sendWiFiStatusToRadio(currentWiFiStatus);
     if (currentWiFiStatus) {
+      WiFi.setSleep(false);
       Serial.printf("[NET] WiFi reconnected (IP: %s), sending HELLO...\n", WiFi.localIP().toString().c_str());
       sendGatewayHello();
     }
@@ -921,14 +968,18 @@ void loop() {
     if (millis() - lastReconnect > 10000) { Serial.println("WiFi lost..."); WiFi.disconnect(); WiFi.reconnect(); lastReconnect = millis(); }
   } else { setWifiLedState(1); }
 
-  // 1. UDP IN
+  // 1. UDP IN (drain up to 8 queued packets per loop so bursts don't overflow lwIP's UDP queue)
   if (WiFi.status() == WL_CONNECTED) {
-    int pSize = udp.parsePacket();
-    if (pSize) {
+    int udpBudget = 8;
+    while (udpBudget-- > 0) {
+      int pSize = udp.parsePacket();
+      if (!pSize) break;
       int len = udp.read(udpBuffer, sizeof(udpBuffer));
       if (len > 0) {
         flashDataLED();
-        Serial.printf("[NET] UDP Recv Type 0x%02X (Len %d)\n", udpBuffer[0], len);
+        if (udpBuffer[0] != PKT_OTA_CHUNK) {
+          Serial.printf("[NET] UDP Recv Type 0x%02X (Len %d)\n", udpBuffer[0], len);
+        }
 
         // Variable-length Security v2 frame (never 203 B)
         if (len != (int)sizeof(HueMixLinkPacket)) {

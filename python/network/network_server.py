@@ -28,7 +28,8 @@ from constants import (
     DEV_GATEWAY, DEV_BUTTON, DEV_LIGHT, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12, DEV_PLUGIN_MARKER,
     MAX_GATEWAY_ATTEMPTS, GATEWAY_DELIVERY_TIMEOUT_SECONDS,
     TIMEOUT_SOCKET, OTA_READY_TIMEOUT, OTA_CHUNK_DATA_SIZE,
-    OTA_CHUNK_ACK_TIMEOUT, OTA_CHUNK_MAX_RETRIES, OTA_CHECKPOINT_INTERVAL,
+    OTA_CHUNK_ACK_TIMEOUT, OTA_CHECKPOINT_RETRY_TIMEOUTS_GATEWAY, OTA_CHECKPOINT_RETRY_TIMEOUTS_DEVICE,
+    OTA_CHECKPOINT_STALE_GRACE, OTA_CHUNK_MAX_RETRIES, OTA_CHECKPOINT_INTERVAL,
     OTA_POST_UPDATE_TIMEOUT, OTA_MIN_BATTERY_PERCENT,
     RSSI_AUTO_PAIR_THRESHOLD, MAX_GATEWAYS_PER_PACKET,
     FILE_GATEWAYS, FILE_LIGHTSTRIPS, FILE_MOTION_SENSORS, FILE_D12_DEVICES,
@@ -1595,7 +1596,7 @@ class NetworkServer:
             self._handle_ota_ready(src_mac, payload, sender_ip)
         
         elif pkt_type == PKT_OTA_CHUNK_ACK:
-            self._handle_ota_chunk_ack(src_mac, payload)
+            self._handle_ota_chunk_ack(src_mac, payload, msg_id=packet.get('msg_id', 0))
         
         elif pkt_type == PKT_OTA_ABORT:
             self._handle_ota_abort_from_device(src_mac, payload)
@@ -4757,12 +4758,13 @@ class NetworkServer:
             name=f"OTA-Transfer-{src_mac[-8:]}"
         ).start()
     
-    def _handle_ota_chunk_ack(self, src_mac: str, payload: bytes):
+    def _handle_ota_chunk_ack(self, src_mac: str, payload: bytes, msg_id: int = 0):
         """Handle OTA_CHUNK_ACK (checkpoint) from device.
         
         Args:
             src_mac: Device MAC address
             payload: Raw payload bytes
+            msg_id: Packet message ID (0 on legacy/current firmware that doesn't echo msgID)
         """
         ack_data = self.decoder.parse_ota_chunk_ack(payload)
         if not ack_data:
@@ -4771,13 +4773,30 @@ class NetworkServer:
         
         last_chunk_index = ack_data['chunk_index']
         
-        logger.debug(f"📦 OTA checkpoint ACK from {src_mac}: last_chunk={last_chunk_index}")
+        logger.debug(f"📦 OTA checkpoint ACK from {src_mac}: last_chunk={last_chunk_index} (msg_id={msg_id})")
         
-        # Signal the waiting transfer thread
+        # Signal the waiting transfer thread (filtering stale ACKs from earlier batches/retries)
         with self._ota_ack_lock:
-            if src_mac in self._ota_ack_events:
-                self._ota_ack_events[src_mac]['last_chunk_index'] = last_chunk_index
-                self._ota_ack_events[src_mac]['event'].set()
+            entry = self._ota_ack_events.get(src_mac)
+            if not entry:
+                return
+            if not entry.get('awaiting_checkpoint', False):
+                logger.debug(f"Ignoring unsolicited/late OTA checkpoint ACK from {src_mac}: last_chunk={last_chunk_index}")
+                return
+            expected_msg_id = entry.get('expected_msg_id', 0)
+            if msg_id != 0 and expected_msg_id != 0 and msg_id != expected_msg_id:
+                logger.debug(
+                    f"Ignoring stale OTA checkpoint ACK from {src_mac}: msg_id={msg_id} != expected {expected_msg_id}"
+                )
+                return
+            min_valid_chunk = entry.get('min_valid_chunk', -1)
+            if last_chunk_index < min_valid_chunk:
+                logger.debug(
+                    f"Ignoring stale OTA checkpoint ACK from {src_mac}: last_chunk={last_chunk_index} < min_valid={min_valid_chunk}"
+                )
+                return
+            entry['last_chunk_index'] = last_chunk_index
+            entry['event'].set()
     
     def _handle_ota_abort_from_device(self, src_mac: str, payload: bytes):
         """Handle OTA_ABORT notification from device (device-initiated abort).
@@ -4866,6 +4885,7 @@ class NetworkServer:
             retry_count = 0
             stall_chunk_idx = -1
             stall_retries = 0
+            prev_batch_had_cp_retry = False
             
             while chunk_idx < total_chunks:
                 # Check if session still active
@@ -4873,16 +4893,19 @@ class NetworkServer:
                     logger.warning(f"OTA transfer aborted for {device_mac}")
                     return
                 
-                # Prepare ACK tracking for this batch
-                with self._ota_ack_lock:
-                    self._ota_ack_events[device_mac] = {
-                        'event': threading.Event(),
-                        'last_chunk_index': -1
-                    }
-                
                 # Send a batch of chunks (up to checkpoint interval)
                 batch_start = chunk_idx
                 batch_end = min(chunk_idx + OTA_CHECKPOINT_INTERVAL, total_chunks)
+                
+                # Prepare ACK tracking for this batch (awaiting_checkpoint stays False while chunks are in flight)
+                with self._ota_ack_lock:
+                    self._ota_ack_events[device_mac] = {
+                        'event': threading.Event(),
+                        'last_chunk_index': -1,
+                        'expected_msg_id': 0,
+                        'min_valid_chunk': batch_start - 1,
+                        'awaiting_checkpoint': False,
+                    }
                 
                 for i in range(batch_start, batch_end):
                     # Extract chunk data
@@ -4972,23 +4995,33 @@ class NetworkServer:
                 # Small delay to let ESP32 process chunks and clear buffers before checkpoint
                 time.sleep(0.05)
                 
-                # Try checkpoint request up to 5 times before retrying the entire batch
+                # Try checkpoint request with progressive timeouts before retrying the entire batch
+                checkpoint_timeouts = (
+                    OTA_CHECKPOINT_RETRY_TIMEOUTS_GATEWAY if is_gateway
+                    else OTA_CHECKPOINT_RETRY_TIMEOUTS_DEVICE
+                )
                 checkpoint_retry = 0
+                max_cp_attempts = len(checkpoint_timeouts)
                 ack_received = False
                 
-                while checkpoint_retry < 5 and not ack_received:
+                while checkpoint_retry < max_cp_attempts and not ack_received:
                     if session.state != OTAState.TRANSFERRING:
                         logger.warning(f"OTA transfer aborted for {device_mac}")
                         return
-                    # Generate new message ID for checkpoint request
+                    # Generate non-zero message ID for checkpoint request (0 is reserved for legacy firmware ACKs)
                     with self._delivery_lock:
                         checkpoint_msg_id = self._next_msg_id
-                        self._next_msg_id = (self._next_msg_id + 1) % 256
+                        if checkpoint_msg_id == 0:
+                            checkpoint_msg_id = 1
+                        self._next_msg_id = (checkpoint_msg_id + 1) % 256
                     
-                    # Clear the event before sending checkpoint request (to wait for fresh ACK)
+                    # Arm checkpoint ACK receiver right before sending the request
                     with self._ota_ack_lock:
-                        event = self._ota_ack_events[device_mac]['event']
-                        event.clear()  # Reset event to wait for new ACK
+                        entry = self._ota_ack_events[device_mac]
+                        entry['expected_msg_id'] = checkpoint_msg_id
+                        entry['awaiting_checkpoint'] = True
+                        event = entry['event']
+                        event.clear()  # Reset event to wait for fresh ACK
                     
                     # Send checkpoint request to device (dual-stack v1/v2)
                     checkpoint_packet = self._encode_ota_checkpoint_req_dual(device_mac, checkpoint_msg_id)
@@ -4999,17 +5032,47 @@ class NetworkServer:
                         if locked_gateway_ip:
                             self._send_packet_to_gateway(locked_gateway_ip, checkpoint_packet)
                     
+                    attempt_timeout = checkpoint_timeouts[checkpoint_retry]
                     if checkpoint_retry == 0:
-                        logger.debug(f"📍 Sent checkpoint request after chunk {batch_end - 1}, waiting for ACK...")
+                        logger.debug(f"📍 Sent checkpoint request after chunk {batch_end - 1}, waiting for ACK ({attempt_timeout}s)...")
                     else:
-                        logger.info(f"📍 Retrying checkpoint request (attempt {checkpoint_retry + 1}/5)...")
+                        logger.info(f"📍 Retrying checkpoint request (attempt {checkpoint_retry + 1}/{max_cp_attempts}, timeout={attempt_timeout}s)...")
                     
-                    ack_received = event.wait(timeout=OTA_CHUNK_ACK_TIMEOUT)
+                    ack_received = event.wait(timeout=attempt_timeout)
+                    
+                    # Stale-duplicate guard: if the previous batch retried its checkpoint and this first
+                    # attempt immediately receives a zero-progress ACK (last_chunk_index == batch_start - 1),
+                    # it may be a late duplicate ACK from the previous batch's retry. Wait briefly for a
+                    # fresher ACK before treating the entire new batch as lost.
+                    if ack_received and prev_batch_had_cp_retry and checkpoint_retry == 0 and batch_start > 0:
+                        with self._ota_ack_lock:
+                            suspected_chunk = self._ota_ack_events[device_mac]['last_chunk_index']
+                        if suspected_chunk == batch_start - 1:
+                            with self._ota_ack_lock:
+                                self._ota_ack_events[device_mac]['min_valid_chunk'] = batch_start
+                                event.clear()
+                            if event.wait(timeout=OTA_CHECKPOINT_STALE_GRACE):
+                                with self._ota_ack_lock:
+                                    fresher_chunk = self._ota_ack_events[device_mac]['last_chunk_index']
+                                logger.debug(
+                                    f"Ignoring stale duplicate checkpoint ACK ({suspected_chunk}) after retry; "
+                                    f"accepted fresher ACK ({fresher_chunk})"
+                                )
+                            else:
+                                # No fresher ACK arrived; restore original zero-progress ACK
+                                with self._ota_ack_lock:
+                                    self._ota_ack_events[device_mac]['last_chunk_index'] = suspected_chunk
+                                    self._ota_ack_events[device_mac]['min_valid_chunk'] = batch_start - 1
                     
                     if not ack_received:
                         checkpoint_retry += 1
-                        if checkpoint_retry < 5:
-                            time.sleep(0.1)  # Small delay before retry
+                        if checkpoint_retry < max_cp_attempts:
+                            time.sleep(0.05)  # Brief pause before retry
+                
+                with self._ota_ack_lock:
+                    if device_mac in self._ota_ack_events:
+                        self._ota_ack_events[device_mac]['awaiting_checkpoint'] = False
+                prev_batch_had_cp_retry = (checkpoint_retry > 0)
                 
                 if ack_received:
                     with self._ota_ack_lock:

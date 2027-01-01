@@ -154,7 +154,10 @@ CRYPTO_MODE_V2 = 'v2'
 # ===== OTA Configuration =====
 OTA_CHUNK_DATA_SIZE = 182  # Bytes of actual firmware data per chunk
 OTA_READY_TIMEOUT = 10  # Seconds to wait for PKT_OTA_READY response
-OTA_CHUNK_ACK_TIMEOUT = 3  # Seconds to wait for checkpoint ACK
+OTA_CHUNK_ACK_TIMEOUT = 3  # Seconds to wait for checkpoint ACK (legacy default)
+OTA_CHECKPOINT_RETRY_TIMEOUTS_GATEWAY = (1.2, 1.5, 2.0, 2.5, 3.0)  # Gateways flush 10 KB RAM accumulator to flash at checkpoints
+OTA_CHECKPOINT_RETRY_TIMEOUTS_DEVICE = (0.7, 0.9, 1.3, 2.0, 3.0)   # End devices reply fast (70-180ms typical RTT)
+OTA_CHECKPOINT_STALE_GRACE = 0.4  # Grace wait (seconds) for a fresher ACK if a suspected stale duplicate arrives
 OTA_CHUNK_MAX_RETRIES = 2  # Max retries for a chunk batch before aborting
 OTA_CHECKPOINT_INTERVAL = 10  # Send checkpoint ACK every N chunks
 OTA_POST_UPDATE_TIMEOUT = 30  # Seconds to wait for post-update HELLO

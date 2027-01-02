@@ -496,14 +496,15 @@ function renderDevicesTable() {
         device.firmwareKey = firmwareKey; // Store for later use
     });
     
-    // Keep gateways at the top (serial first, then alphabetical by name)
+    // Keep gateways at the top (updates first, then serial first, then alphabetical by name)
     const sortedGateways = gateways.sort((a, b) => {
+        if (!!a.hasUpdate !== !!b.hasUpdate) return a.hasUpdate ? -1 : 1;
         if (!!a.isSerial !== !!b.isSerial) return a.isSerial ? -1 : 1;
         return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
     });
 
-    // Order other devices by device type (fixed built-in order, then plugins),
-    // and alphabetically by name within each device type
+    // Order other devices with available updates first, then by device type
+    // (fixed built-in order, then plugins), and alphabetically by name within each type
     const DEVICE_TYPE_ORDER = [
         'lightstrip',
         'button',
@@ -518,6 +519,7 @@ function renderDevicesTable() {
     };
 
     const sortedOthers = otherDevices.sort((a, b) => {
+        if (!!a.hasUpdate !== !!b.hasUpdate) return a.hasUpdate ? -1 : 1;
         const rankDiff = getDeviceTypeRank(a) - getDeviceTypeRank(b);
         if (rankDiff !== 0) return rankDiff;
         if (a.type !== b.type) {
@@ -963,7 +965,7 @@ function reopenProgressModal(deviceMac, deviceType) {
 }
 
 function getBatteryInstructionText(device, deviceType, sessionState) {
-    const isBattery = ['button', 'remote', 'motion_sensor', 'door_sensor', 'd12_dice'].includes(deviceType);
+    const isBattery = Boolean(device?.is_battery) || ['button', 'remote', 'motion_sensor', 'door_sensor', 'd12_dice'].includes(deviceType);
     if (isBattery) {
         const isV2 = device && (device.crypto_mode === 'v2' || device.crypto_mode === 'v2-unverified');
         return isV2

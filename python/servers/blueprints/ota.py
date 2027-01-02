@@ -271,6 +271,24 @@ def find_plugin_ota_entry(plugin_id: str, device_type: int) -> dict | None:
     return None
 
 
+def _resolve_plugin_is_battery(
+    plugin_id: str,
+    device_type: int,
+    plugin_device: dict | None = None,
+) -> bool:
+    """Determine whether a plugin device is battery-powered (wake-triggered OTA).
+
+    Prefers an explicit `is_battery` value from the plugin's `get_ota_devices()`
+    entry, falling back to `is_battery` on the plugin manifest's `ota` entry.
+    """
+    if isinstance(plugin_device, dict) and plugin_device.get('is_battery') is not None:
+        return bool(plugin_device['is_battery'])
+    ota_entry = find_plugin_ota_entry(plugin_id, device_type)
+    if isinstance(ota_entry, dict) and ota_entry.get('is_battery') is not None:
+        return bool(ota_entry['is_battery'])
+    return False
+
+
 def parse_github_url(url: str) -> tuple[str | None, str | None]:
     """Parse GitHub URL to extract owner and repo names.
     
@@ -1065,6 +1083,8 @@ def start_ota(device_mac):
 
         # Check plugin devices
         last_gateway_mac = None
+        is_plugin = False
+        is_battery = None
         if not device:
             plugin_id_for_mac = plugin_manager.get_plugin_for_mac(device_mac)
             if plugin_id_for_mac:
@@ -1074,6 +1094,8 @@ def start_ota(device_mac):
                         device = {'mac_address': device_mac, 'plugin_id': plugin_id_for_mac}
                         device_type = pd.get('device_type', 0)
                         last_gateway_mac = pd.get('last_gateway_mac')
+                        is_plugin = True
+                        is_battery = _resolve_plugin_is_battery(plugin_id_for_mac, device_type, pd)
                         break
         
         if not device:
@@ -1082,7 +1104,7 @@ def start_ota(device_mac):
         if device_type is None:
             return jsonify({'success': False, 'error': 'Unsupported device type'}), 400
 
-        if device_type == DEV_GATEWAY and matched_gateway:
+        if not is_plugin and device_type == DEV_GATEWAY and matched_gateway:
             is_serial_gateway = _is_serial_gateway(matched_gateway)
 
             if is_serial_gateway and firmware_type != 'gateway_radio_python':
@@ -1098,7 +1120,7 @@ def start_ota(device_mac):
                 }), 400
         
         # Validate model_id for lightstrips
-        if device_type == DEV_LIGHT:
+        if not is_plugin and device_type == DEV_LIGHT:
             device_model_id = device.get('model_id')
             # Extract firmware type from filename (format: lightstrip_modelX_*.bin)
             firmware_name = os.path.basename(firmware_path)
@@ -1142,7 +1164,7 @@ def start_ota(device_mac):
 
         # If queuing gateway_net while its paired gateway_radio is queued/active, enforce radio-first order
         depends_on_mac = None
-        if device_type == DEV_GATEWAY and matched_gateway and firmware_type == 'gateway_net':
+        if not is_plugin and device_type == DEV_GATEWAY and matched_gateway and firmware_type == 'gateway_net':
             radio_mac = matched_gateway.get('radio_mac')
             if radio_mac and radio_mac != device_mac and ota_manager.has_active_or_queued_session(radio_mac):
                 depends_on_mac = radio_mac
@@ -1154,6 +1176,7 @@ def start_ota(device_mac):
             firmware_path,
             gateway_preference=last_gateway_mac,
             depends_on_mac=depends_on_mac,
+            is_battery=is_battery,
         )
         
         if success:
@@ -1181,8 +1204,8 @@ def _resolve_device_for_dev_flash(device_mac: str):
     """Resolve a device by MAC for single-device dev-flash OTA.
 
     Returns:
-        Tuple of (canonical_mac, device_type_code, actual_firmware_key, last_gateway_mac, matched_gateway)
-        or (None, None, None, None, None) if not found.
+        Tuple of (canonical_mac, device_type_code, actual_firmware_key, last_gateway_mac, matched_gateway, is_battery)
+        or (None, None, None, None, None, None) if not found.
     """
     target_upper = device_mac.strip().upper()
 
@@ -1193,18 +1216,18 @@ def _resolve_device_for_dev_flash(device_mac: str):
         is_serial = _is_serial_gateway(gw)
         if radio_mac and radio_mac == target_upper:
             fw_key = 'gateway_radio_python' if is_serial else 'gateway_radio'
-            return gw.get('radio_mac'), DEV_GATEWAY, fw_key, None, gw
+            return gw.get('radio_mac'), DEV_GATEWAY, fw_key, None, gw, False
         if wifi_mac and wifi_mac == target_upper:
             if is_serial:
-                return gw.get('mac_address'), DEV_GATEWAY, 'gateway_net', None, gw
-            return gw.get('mac_address'), DEV_GATEWAY, 'gateway_net', None, gw
+                return gw.get('mac_address'), DEV_GATEWAY, 'gateway_net', None, gw, False
+            return gw.get('mac_address'), DEV_GATEWAY, 'gateway_net', None, gw, False
 
     # Lightstrips
     for light in device_manager.get_all_lights():
         if (light.get('mac_address') or '').upper() == target_upper:
             model_id = light.get('model_id')
             fw_key = f"lightstrip_model{model_id}" if model_id else 'lightstrip'
-            return light.get('mac_address'), DEV_LIGHT, fw_key, None, None
+            return light.get('mac_address'), DEV_LIGHT, fw_key, None, None, False
 
     # Buttons / Remotes
     for btn in device_manager.get_all_buttons():
@@ -1213,28 +1236,28 @@ def _resolve_device_for_dev_flash(device_mac: str):
             base = 'remote' if btn_type == DEV_REMOTE else 'button'
             platform = (btn.get('platform') or '').strip().lower()
             fw_key = f"{base}_{platform}" if platform and platform != 'unknown' else base
-            return btn.get('mac_address'), btn_type, fw_key, None, None
+            return btn.get('mac_address'), btn_type, fw_key, None, None, True
 
     # Motion sensors
     for sensor in device_manager.get_all_motion_sensors():
         if (sensor.get('mac_address') or '').upper() == target_upper:
             platform = (sensor.get('platform') or 'esp32').strip().lower()
             fw_key = f"motion_sensor_{platform}" if platform and platform != 'unknown' else 'motion_sensor'
-            return sensor.get('mac_address'), DEV_MOTION, fw_key, None, None
+            return sensor.get('mac_address'), DEV_MOTION, fw_key, None, None, True
 
     # Door sensors
     for sensor in device_manager.get_all_door_sensors():
         if (sensor.get('mac_address') or '').upper() == target_upper:
             platform = (sensor.get('platform') or 'esp32').strip().lower()
             fw_key = f"door_sensor_{platform}" if platform and platform != 'unknown' else 'door_sensor'
-            return sensor.get('mac_address'), DEV_DOOR, fw_key, None, None
+            return sensor.get('mac_address'), DEV_DOOR, fw_key, None, None, True
 
     # D12 dice
     for dice in device_manager.get_all_d12_devices():
         if (dice.get('mac_address') or '').upper() == target_upper:
             platform = (dice.get('platform') or 'esp32').strip().lower()
             fw_key = f"d12_dice_{platform}" if platform and platform != 'unknown' else 'd12_dice'
-            return dice.get('mac_address'), DEV_D12, fw_key, None, None
+            return dice.get('mac_address'), DEV_D12, fw_key, None, None, True
 
     # Plugin devices
     plugin_devices = plugin_manager.collect_plugin_ota_devices()
@@ -1243,9 +1266,10 @@ def _resolve_device_for_dev_flash(device_mac: str):
             plugin_id = pd.get('plugin_id', '')
             dev_type = pd.get('device_type', 0)
             fw_key = f"plugin_{plugin_id}_devtype_{dev_type}"
-            return pd.get('mac_address'), dev_type, fw_key, pd.get('last_gateway_mac'), None
+            is_battery = _resolve_plugin_is_battery(plugin_id, dev_type, pd)
+            return pd.get('mac_address'), dev_type, fw_key, pd.get('last_gateway_mac'), None, is_battery
 
-    return None, None, None, None, None
+    return None, None, None, None, None, None
 
 
 def _dev_flash_type_matches(expected_key: str, actual_key: str) -> bool:
@@ -1297,7 +1321,7 @@ def dev_flash_firmware():
         if not mac:
             return jsonify({'success': False, 'error': 'Target MAC address is required'}), 400
 
-        canonical_mac, device_type, actual_fw_key, last_gateway_mac, matched_gateway = (
+        canonical_mac, device_type, actual_fw_key, last_gateway_mac, matched_gateway, is_battery = (
             _resolve_device_for_dev_flash(mac)
         )
         if not canonical_mac or device_type is None or not actual_fw_key:
@@ -1351,6 +1375,7 @@ def dev_flash_firmware():
             temp_path,
             gateway_preference=last_gateway_mac,
             depends_on_mac=depends_on_mac,
+            is_battery=is_battery,
         )
 
         if not success:
@@ -1470,7 +1495,8 @@ def get_devices_with_versions():
                     'name': gw.get('name', f"Gateway {gw.get('mac_address', '')[-8:]}"),
                     'type': 'gateway_net',
                     'device_type': DEV_GATEWAY,
-                    'version': gw.get('version_net', '0.0.0')
+                    'version': gw.get('version_net', '0.0.0'),
+                    'is_battery': False,
                 })
 
             # Add Radio Node entry (Radio MAC) - serial gateways use dedicated firmware type.
@@ -1483,6 +1509,7 @@ def get_devices_with_versions():
                     'device_type': DEV_GATEWAY,
                     'version': gw.get('version_radio', '0.0.0'),
                     'is_serial': is_serial,
+                    'is_battery': False,
                 })
         
         # Get all lightstrips
@@ -1495,7 +1522,8 @@ def get_devices_with_versions():
                 'device_type': DEV_LIGHT,
                 'version': light.get('version', '0.0.0'),
                 'platform': light.get('platform', 'unknown'),
-                'model_id': light.get('model_id')
+                'model_id': light.get('model_id'),
+                'is_battery': False,
             })
         
         # Get all buttons/remotes
@@ -1521,7 +1549,8 @@ def get_devices_with_versions():
                 'type': type_name,
                 'device_type': btn_type,
                 'version': btn.get('version', '0.0.0'),
-                'platform': platform
+                'platform': platform,
+                'is_battery': True,
             })
         
         # Get all motion sensors
@@ -1533,7 +1562,8 @@ def get_devices_with_versions():
                 'type': 'motion_sensor',
                 'device_type': DEV_MOTION,
                 'version': sensor.get('version', '0.0.0'),
-                'platform': sensor.get('platform', 'esp32')
+                'platform': sensor.get('platform', 'esp32'),
+                'is_battery': True,
             })
 
         # Get all door sensors
@@ -1545,7 +1575,8 @@ def get_devices_with_versions():
                 'type': 'door_sensor',
                 'device_type': DEV_DOOR,
                 'version': sensor.get('version', '0.0.0'),
-                'platform': sensor.get('platform', 'esp32')
+                'platform': sensor.get('platform', 'esp32'),
+                'is_battery': True,
             })
 
         # Get all D12 dice
@@ -1557,7 +1588,8 @@ def get_devices_with_versions():
                 'type': 'd12_dice',
                 'device_type': DEV_D12,
                 'version': dice.get('version', '0.0.0'),
-                'platform': dice.get('platform', 'esp32')
+                'platform': dice.get('platform', 'esp32'),
+                'is_battery': True,
             })
 
         # Collect plugin devices from loaded plugins
@@ -1576,6 +1608,7 @@ def get_devices_with_versions():
                 'platform': pd.get('platform', 'esp32'),
                 'plugin_id': plugin_id,
                 'is_plugin': True,
+                'is_battery': _resolve_plugin_is_battery(plugin_id, dev_type, pd),
                 'home_box_color': display['color'],
                 'home_box_icon': display['icon'],
                 'plugin_display_name': display['name'],

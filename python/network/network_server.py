@@ -3682,6 +3682,17 @@ class NetworkServer:
         d12 = device_manager.get_d12_by_mac(mac)
         if d12 and d12.get('battery_percent') is not None:
             return int(d12['battery_percent'])
+        if self._plugin_manager:
+            mac_upper = mac.upper()
+            for pd in self._plugin_manager.collect_plugin_ota_devices():
+                if (pd.get('mac_address') or '').upper() == mac_upper:
+                    bat = pd.get('battery_percent')
+                    if bat is not None:
+                        try:
+                            return int(bat)
+                        except (TypeError, ValueError):
+                            return None
+                    break
         return None
 
     def _flush_pending_security_actions(self, src_mac: str, sender_ip: str, proto_ver: int):
@@ -4503,7 +4514,8 @@ class NetworkServer:
     
     def start_ota_update(self, device_mac: str, device_type: int, firmware_path: str,
                          gateway_preference: Optional[str] = None,
-                         depends_on_mac: Optional[str] = None) -> bool:
+                         depends_on_mac: Optional[str] = None,
+                         is_battery: Optional[bool] = None) -> bool:
         """Queue (and immediately start if the active OTA slot is free) an OTA update.
         
         Multiple devices may be queued concurrently; only one device transfers at a time.
@@ -4516,14 +4528,19 @@ class NetworkServer:
             firmware_path: Path to firmware binary file
             gateway_preference: Preferred gateway MAC (e.g., plugin device's last_seen_gateway)
             depends_on_mac: Optional dependency MAC that must complete OTA first
+            is_battery: Explicit battery flag (e.g., for plugin devices whose local
+                device_type values do not map to built-in DEV_* constants). When None,
+                falls back to checking built-in battery DEV_* constants.
             
         Returns:
             True if OTA was queued/initiated successfully, False otherwise
         """
-        is_v2_battery = (
-            self._use_v2_for_peer(device_mac)
-            and device_type in (DEV_BUTTON, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12)
+        is_battery_device = (
+            is_battery
+            if is_battery is not None
+            else device_type in (DEV_BUTTON, DEV_REMOTE, DEV_MOTION, DEV_DOOR, DEV_D12)
         )
+        is_v2_battery = self._use_v2_for_peer(device_mac) and bool(is_battery_device)
 
         # Create queued OTA session
         session = ota_manager.create_session(
